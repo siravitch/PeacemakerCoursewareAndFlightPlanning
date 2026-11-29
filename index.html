@@ -21977,9 +21977,9 @@ class PointsEditor {
   updateStat() {
     const n = this.pts.length;
     if (this.single) { this.stat.hidden = true; return; }
-    if (n < this.o.min) { this.stat.className = 'stat empty'; this.stat.textContent = 'Need at least ' + this.o.min + ' points — click “Add on map” or “Draw line”.'; return; }
+    if (n < this.o.min) { this.stat.className = 'stat empty'; this.stat.textContent = 'Need at least ' + this.o.min + ' ' + (this.o.noun || 'points') + ' — click “Add on map”' + (this.o.noDraw ? '.' : ' or “Draw line”.'); return; }
     this.stat.className = 'stat';
-    this.stat.textContent = n + ' points · ' + fmt(C.m2nm(C.polylineLength(this.coords())), 1) + ' NM (' + fmt(C.polylineLength(this.coords()) / 1000, 1) + ' km) total';
+    this.stat.textContent = n + ' ' + (this.o.noun || 'points') + (this.o.noDraw && n > 1 ? ' (flown in this order)' : '') + ' · ' + fmt(C.m2nm(C.polylineLength(this.coords())), 1) + ' NM (' + fmt(C.polylineLength(this.coords()) / 1000, 1) + ' km) total' + (this.o.noDraw && n < 2 ? '' : '');
   }
   build() {
     const o = this.o, root = this.root; root.innerHTML = '';
@@ -21999,9 +21999,10 @@ class PointsEditor {
     this.btnAdd = h('button', { class: 'btn sm', type: 'button', onclick: () => this.toggleAdd() }, this.single ? '⌖ Pick on map' : '＋ Add on map');
     b.append(this.btnAdd);
     if (!this.single) {
-      this.btnDraw = h('button', { class: 'btn sm', type: 'button', onclick: () => startDraw(this.btnDraw, 'polyline', lyr => this.fromLatLngs(lyr.getLatLngs())) }, '✎ Draw line');
-      b.append(this.btnDraw,
-        h('button', { class: 'btn sm ghost', type: 'button', onclick: () => { this.pts.reverse(); this.pts.forEach((p, i) => { if (/^(WP|TP|PT)\d+$/.test(p.name)) p.name = this.o.defName(i, this.pts.length); }); this.set(this.pts); } }, '⇄ Reverse'),
+      this.btnDraw = o.noDraw ? null : h('button', { class: 'btn sm', type: 'button', onclick: () => startDraw(this.btnDraw, 'polyline', lyr => this.fromLatLngs(lyr.getLatLngs())) }, '✎ Draw line');
+      if (this.btnDraw) b.append(this.btnDraw);
+      b.append(
+        h('button', { class: 'btn sm ghost', type: 'button', onclick: () => { this.pts.reverse(); this.pts.forEach((p, i) => { if (/^(WP|TP|PT|Target |TGT)\d+$/.test(p.name)) p.name = this.o.defName(i, this.pts.length); }); this.set(this.pts); } }, '⇄ Reverse'),
         h('button', { class: 'btn sm ghost', type: 'button', onclick: () => { Mode.clear(); this.set([]); } }, 'Clear'));
       root.append(b, this.stat);
     } else root.append(b);
@@ -22050,6 +22051,7 @@ class PointsEditor {
   addAt(ll) {
     if (this.single) { this.pts = [{ name: this.o.defName(0, 1), lat: ll.lat, lon: ll.lng }]; }
     else if (this.pts.length < (this.o.max || 99)) this.pts.push({ name: this.o.defName(this.pts.length, this.pts.length + 1), lat: ll.lat, lon: ll.lng });
+    else toast('Maximum ' + this.o.max + ' ' + (this.o.noun || 'points'), 'err');
     this.set(this.pts);
   }
   toggleAdd() {
@@ -23158,11 +23160,11 @@ MODS.bcast = (function () {
     desc: 'Plan a loudspeaker mission after the 501 Sqn LOUD SPEAKER SOP: orbit the target at 700–1000 ft AGL, 60–100 KIAS, 20–30° bank, 3 km² per orbit — with wind correction. Single-pass and route modes keep the slant-range cone model.',
     animTitle: 'Loudspeaker orbit · bank and speaker axis',
     animDesc: 'Top view: the aircraft holds a ground circle round the target with the speaker beam on it (red dashes = the same lap flown at constant bank, drifting downwind). Rear view: bank, 20° speaker mount and the depression needed to reach the target.' };
-  M.target = new PointsEditor({ id: 'bt', min: 1, max: 1, names: false, tag: () => ({ cls: 'tgt', text: '◎' }), defName: () => 'Target', onChange: () => M.touch() });
+  M.target = new PointsEditor({ id: 'bt', title: 'Targets · flown in the order listed', min: 1, max: 12, names: true, noDraw: true, noun: 'targets', tag: i => ({ cls: 'tgt', text: String(i + 1) }), defName: i => 'Target ' + (i + 1), onChange: () => M.touch() });
   M.route = new PointsEditor({ id: 'br', min: 2, max: 30, names: true, tag: rngTag('s', 'e'), defName: defWp, onChange: () => M.touch() });
   M.editors = [M.target, M.route]; M.geoTitle = 'Target / route · map';
   M.defaultGeo = () => {
-    M.target.set([{ name: 'Target', lat: 11.70, lon: 99.74 }], true);
+    M.target.set([{ name: 'Target 1', lat: 11.70, lon: 99.74 }], true);
     M.route.set([{ name: 'WP1', lat: 11.64, lon: 99.70 }, { name: 'WP2', lat: 11.70, lon: 99.76 }, { name: 'WP3', lat: 11.75, lon: 99.84 }], true);
   };
   M.activeEditors = () => (M.mode === 'r' ? [M.route] : [M.target]);
@@ -23204,9 +23206,26 @@ MODS.bcast = (function () {
   M.mode = 'o';
   const SOP = { agl: [700, 1000], ias: [60, 100], rpm: [90, 92], bank: [20, 30], wind: 25 };
 
+  /* ---- several targets: flown in the order listed, transit leg between each pair ----------- */
+  const tnm = (k, i) => k.name || ('Target ' + (i + 1));
+  function seqLegs(TS, gsFor) {
+    const legs = [], feats = [];
+    for (let i = 1; i < TS.length; i++) {
+      const A = [TS[i - 1].lat, TS[i - 1].lon], B = [TS[i].lat, TS[i].lon], d = C.haversine(A, B), brg = C.bearing(A, B), gs = gsFor(brg);
+      const min = gs > 0 ? d / C.kt2ms(gs) / 60 : NaN;
+      legs.push({ d, brg, gs, min });
+      feats.push(F.line([A, B], { name: 'Transit ' + tnm(TS[i - 1], i - 1) + ' → ' + tnm(TS[i], i), description: Math.round(C.m2nm(d) * 10) / 10 + ' NM, ' + pad3(brg) + '°', folder: 'Transit', stroke: '#9fb3c8', 'stroke-width': 2, dash: '2 7' }));
+    }
+    return { legs, feats, nm: legs.reduce((a, l) => a + C.m2nm(l.d), 0), min: legs.reduce((a, l) => a + (Number.isFinite(l.min) ? l.min : 0), 0) };
+  }
+  function seqTable(TS, sq, onTask) {
+    return { title: 'Target sequence — in the order listed', cols: [{ h: '#', k: 'n' }, { h: 'TARGET', k: 'nm' }, { h: 'POSITION', k: 'pos' }, { h: 'LEG BRG', k: 'brg' }, { h: 'LEG NM', k: 'dist' }, { h: 'GS kt', k: 'gs' }, { h: 'LEG MIN', k: 'tr' }, { h: 'ON TARGET', k: 'on' }],
+      rows: TS.map((Tk, i) => { const L = i ? sq.legs[i - 1] : null; return { n: i + 1, nm: tnm(Tk, i), pos: Tk.lat.toFixed(4) + ', ' + Tk.lon.toFixed(4), brg: L ? pad3(L.brg) + '°' : '—', dist: L ? fmt(C.m2nm(L.d), 1) : '—', gs: L && L.gs > 0 ? fmt(L.gs, 0) : '—', tr: L && Number.isFinite(L.min) ? fmt(L.min, 1) : '—', on: onTask(Tk, i) }; }) };
+  }
+
   /* ---- SOP orbit mission ------------------------------------------------------------------- */
   function orbit(v) {
-    const T = M.target.pts[0];
+    const TS = M.target.pts, T = TS[0];
     const base = { iasKt: v.oIas, aglFt: v.oAgl, elevFt: v.oElevT, drive: v.oDrv, bankDeg: v.oBank, rM: v.oR, wd: v.oWd, ws: v.oWs, side: v.oSide, covKm2: v.oCov };
     const o = C.bcastOrbit(base), msgs = [], feats = [], blank = { ok: false, reason: '' };
     if (!T) return { fc: EMPTY_FC(), empty: 'Place the <b>target</b> on the map.', anim: { id: 'bcastO', params: blank } };
@@ -23245,26 +23264,51 @@ MODS.bcast = (function () {
     msgs.push(MSG('i', 'Target depression from the aircraft ' + fmt(o.depReq, 0) + '° (atan h/R). Speaker axis, assuming a side-firing mount: 20° + ' + fmt(o.bank, 0) + '° bank = ' + fmt(o.spkAxis, 0) + '° below the horizon. The beam width is not given in the SOP, so the difference of ' + sgn(o.spkAxis - o.depReq, 0) + '° cannot be judged here.'));
     msgs.push(MSG('w', 'SOP rule “100 ft per 1° of bank” read literally gives ' + fmt(o.ruleBank, 1) + '° at ' + v.oAgl + ' ft, which does not reconcile with the 20–30° band at 700–1000 ft. It is shown for reference only — confirm the intended meaning with the squadron.'));
     msgs.push(MSG('i', 'Stall margin: check ' + v.oIas + ' KIAS at ' + fmt(o.bank, 0) + '°' + (W.ok && W.bMax > o.bank ? ' (up to ' + fmt(W.bMax, 0) + '° downwind)' : '') + ' against the T.O. Fig 6-4 power-off stall speeds (RPM reduced to 90–92 %).'));
+    let kpis_extra = [];
     const orbits = (v.oLoit * 60) / (W.ok ? W.periodSec : o.periodSec), perOrbit = (W.ok ? W.periodSec : o.periodSec) / v.oMsg;
-    /* ---- map */
-    feats.push(F.poly(circlePoly(Tp, o.covR, 72), { name: fmt(o.covKm2, 1) + ' km² coverage (r ' + Math.round(o.covR) + ' m)', folder: 'Coverage', stroke: '#ffb020', 'stroke-width': 2, dash: '6 5', fill: '#ffb020', 'fill-opacity': 0.1 }));
-    if (v.oTgtR > 0) feats.push(F.poly(circlePoly(Tp, v.oTgtR, 48), { name: 'Target area (r ' + v.oTgtR + ' m)', folder: 'Coverage', stroke: '#ff5d5d', 'stroke-width': 2, fill: '#ff5d5d', 'fill-opacity': 0.14 }));
-    const prof = W.ok ? W.prof : null;
-    const orbitPts = prof ? prof.map(q => LL([q.x, q.y])) : [];
-    if (orbitPts.length) orbitPts.push(orbitPts[0]);
-    if (orbitPts.length) feats.push(F.line(orbitPts, { name: 'Orbit track (' + (left ? 'left' : 'right') + ', r ' + Math.round(o.R) + ' m)', description: 'Ground circle held in the wind', folder: 'Orbit', alt_m: o.h + C.ft2m(v.oElevT), stroke: '#3dd6f5', 'stroke-width': 3.5 }));
+    /* ---- map: a coverage circle, orbit track and marker for every target */
+    const prof = W.ok ? W.prof : null, multi = TS.length > 1;
     let uncorr = [];
     if (W.ok && v.oWs > 0.5) {
       const w = [-C.kt2ms(v.oWs) * Math.sin(v.oWd * C.D2R), -C.kt2ms(v.oWs) * Math.cos(v.oWd * C.D2R)], n = 72;
       for (let i = 0; i <= n; i++) { const t = (i / n) * o.periodSec, ang = o.dir * (i / n) * 2 * Math.PI, c = [w[0] * (t - o.periodSec / 2), w[1] * (t - o.periodSec / 2)]; uncorr.push([c[0] + o.R * Math.cos(ang), c[1] + o.R * Math.sin(ang)]); }
-      feats.push(F.line(uncorr.map(LL), { name: 'Constant-bank lap (uncorrected)', description: 'Drifts ' + Math.round(o.driftPerOrbit) + ' m downwind per orbit', folder: 'Orbit', stroke: '#ff5d5d', 'stroke-width': 2, dash: '5 5' }));
     }
-    if (prof) {
-      let iMax = 0, iMin = 0; prof.forEach((q, i) => { if (q.bank > prof[iMax].bank) iMax = i; if (q.bank < prof[iMin].bank) iMin = i; });
-      if (v.oWs > 0.5) [[iMax, 'amber', 'bank ' + fmt(prof[iMax].bank, 0) + '° (downwind)'], [iMin, 'green', 'bank ' + fmt(prof[iMin].bank, 0) + '° (upwind)']].forEach(([i, tone, lb]) => feats.push(F.pt(LL([prof[i].x * 1.12, prof[i].y * 1.12]), { cls: 'lbl', tone, label: lb, noExport: true, noFit: true })));
-      const a0 = prof[0]; feats.push(F.pt(LL([a0.x, a0.y]), { cls: 'ac', hdg: a0.hdg, noExport: true, noFit: true, size: 38 }));
+    TS.forEach((Tk, ti) => {
+      const Tq = [Tk.lat, Tk.lon], Fk = C.makeFrame(Tk.lat, Tk.lon), LLk = q => Fk.toLL(q), sfx = multi ? ' — ' + tnm(Tk, ti) : '';
+      feats.push(F.poly(circlePoly(Tq, o.covR, 72), { name: fmt(o.covKm2, 1) + ' km² coverage (r ' + Math.round(o.covR) + ' m)' + sfx, folder: 'Coverage', stroke: '#ffb020', 'stroke-width': 2, dash: '6 5', fill: '#ffb020', 'fill-opacity': 0.1 }));
+      if (v.oTgtR > 0) feats.push(F.poly(circlePoly(Tq, v.oTgtR, 48), { name: 'Target area (r ' + v.oTgtR + ' m)' + sfx, folder: 'Coverage', stroke: '#ff5d5d', 'stroke-width': 2, fill: '#ff5d5d', 'fill-opacity': 0.14 }));
+      const orbitPts = prof ? prof.map(q => LLk([q.x, q.y])) : [];
+      if (orbitPts.length) orbitPts.push(orbitPts[0]);
+      if (orbitPts.length) feats.push(F.line(orbitPts, { name: 'Orbit track (' + (left ? 'left' : 'right') + ', r ' + Math.round(o.R) + ' m)' + sfx, description: 'Ground circle held in the wind', folder: 'Orbit', alt_m: o.h + C.ft2m(v.oElevT), stroke: '#3dd6f5', 'stroke-width': 3.5 }));
+      if (ti === 0 && uncorr.length) feats.push(F.line(uncorr.map(LLk), { name: 'Constant-bank lap (uncorrected)', description: 'Drifts ' + Math.round(o.driftPerOrbit) + ' m downwind per orbit', folder: 'Orbit', stroke: '#ff5d5d', 'stroke-width': 2, dash: '5 5' }));
+      if (prof && ti === 0) {
+        let iMax = 0, iMin = 0; prof.forEach((q, i) => { if (q.bank > prof[iMax].bank) iMax = i; if (q.bank < prof[iMin].bank) iMin = i; });
+        if (v.oWs > 0.5) [[iMax, 'amber', 'bank ' + fmt(prof[iMax].bank, 0) + '° (downwind)'], [iMin, 'green', 'bank ' + fmt(prof[iMin].bank, 0) + '° (upwind)']].forEach(([i, tone, lb]) => feats.push(F.pt(LLk([prof[i].x * 1.12, prof[i].y * 1.12]), { cls: 'lbl', tone, label: lb, noExport: true, noFit: true })));
+        const a0 = prof[0]; feats.push(F.pt(LLk([a0.x, a0.y]), { cls: 'ac', hdg: a0.hdg, noExport: true, noFit: true, size: 38 }));
+      }
+      if (multi) feats.push(F.pt(C.destination(Tq, 0, o.covR * 1.07), { cls: 'lbl', tone: 'amber', label: (ti + 1) + ' · ' + tnm(Tk, ti), noExport: true, noFit: true }));
+      feats.push(F.pt(Tq, { name: multi ? tnm(Tk, ti) : 'Target', description: Tk.lat.toFixed(5) + ', ' + Tk.lon.toFixed(5), folder: 'Coverage', stroke: '#ff5d5d', noMap: true }));
+    });
+    /* ---- several targets: transit legs (orbit speed, wind triangle), overlap checks, totals */
+    let seqTbl = null;
+    if (multi) {
+      const tas = o.tasKt, gsFor = brg => {
+        if (!(v.oWs > 0.5)) return tas;
+        const rel = (v.oWd - brg) * C.D2R, sw = v.oWs * Math.sin(rel) / tas;
+        return Math.abs(sw) >= 1 ? NaN : tas * Math.sqrt(1 - sw * sw) - v.oWs * Math.cos(rel);
+      };
+      const sq = seqLegs(TS, gsFor); feats.push(...sq.feats);
+      const onTime = TS.length * v.oLoit + sq.min;
+      seqTbl = seqTable(TS, sq, () => fmt(v.oLoit, 1) + ' min · ' + fmt(orbits, 1) + ' orbits · ' + fmt(orbits * perOrbit, 0) + ' msgs');
+      msgs.unshift(MSG('i', TS.length + ' targets, flown in the order listed: ' + TS.map(tnm).join(' → ') + '. Each gets the same orbit (' + Math.round(o.R) + ' m, ' + fmt(o.bank, 0) + '° bank) for ' + fmt(v.oLoit, 0) + ' min; ' + fmt(sq.nm, 1) + ' NM of transit between them ≈ ' + C.fmtDuration(sq.min) + ' at ' + fmt(tas, 0) + ' kt TAS' + (v.oWs > 0.5 ? ' with the wind' : '') + ' — time on task ' + C.fmtDuration(onTime) + ', not counting take-off, climb, descent, the leg out and the leg home. The SOP gives no transit speed, so the orbit TAS is assumed.'));
+      sq.legs.forEach((L, i) => { if (!Number.isFinite(L.min)) msgs.push(MSG('e', 'Leg ' + tnm(TS[i], i) + ' → ' + tnm(TS[i + 1], i + 1) + ': the ' + v.oWs + ' kt crosswind is too strong to hold the track at ' + fmt(tas, 0) + ' kt TAS — time not computed.')); });
+      for (let i = 0; i < TS.length; i++) for (let j = i + 1; j < TS.length; j++) {
+        const d = C.haversine([TS[i].lat, TS[i].lon], [TS[j].lat, TS[j].lon]);
+        if (d < 2 * o.R) msgs.push(MSG('w', tnm(TS[i], i) + ' and ' + tnm(TS[j], j) + ' are only ' + Math.round(d) + ' m apart — closer than two orbit radii (' + Math.round(2 * o.R) + ' m), so the two orbit tracks cross. One orbit centred between them covers both.'));
+        else if (d < 2 * o.covR) msgs.push(MSG('i', tnm(TS[i], i) + ' and ' + tnm(TS[j], j) + ' are ' + Math.round(d) + ' m apart, inside two coverage radii (' + Math.round(2 * o.covR) + ' m): the ' + fmt(o.covKm2, 1) + ' km² circles overlap, so part of the ground is covered twice.'));
+      }
+      kpis_extra = [{ k: 'Targets', v: TS.length, cls: 'hi' }, { k: 'Coverage, all targets', v: fmt(TS.length * o.covKm2, 1), u: 'km²' }, { k: 'Transit between targets', v: fmt(sq.nm, 1), u: 'NM' }, { k: 'Transit time', v: C.fmtDuration(sq.min) }, { k: 'Time on task', v: C.fmtDuration(onTime), cls: 'good' }];
     }
-    feats.push(F.pt(Tp, { name: 'Target', description: T.lat.toFixed(5) + ', ' + T.lon.toFixed(5), folder: 'Coverage', stroke: '#ff5d5d', noMap: true }));
     const rows = [], names = ['', '', '', '', '', '', '', ''];
     if (W.ok) for (let i = 0; i < 8; i++) { const q = W.prof[i * 45]; rows.push({ az: pad3(q.az), hdg: pad3(q.hdg), gs: fmt(q.gsKt, 0), bank: fmt(q.bank, 0) + '°', aft: sgn(q.aft, 0) + '°', _c: { bank: q.bank > SOP.bank[1] + 0.5 ? 'c-red' : (q.bank < 10 ? 'c-amber' : 'c-green') } }); }
     void names;
@@ -23274,14 +23318,14 @@ MODS.bcast = (function () {
       { k: 'Implied reach', v: o.reach > 0 ? Math.round(o.reach) : '—', u: 'm' }, { k: 'Implied slant', v: o.impliedSlant ? Math.round(o.impliedSlant) : '—', u: 'm' },
       { k: 'Fly altitude', v: Math.round(msl), u: 'ft MSL' }, { k: 'Target depression', v: fmt(o.depReq, 0), u: '°' }, { k: 'Speaker axis', v: fmt(o.spkAxis, 0), u: '°' },
       { k: 'Bank in wind', v: W.ok ? fmt(W.bMin, 0) + '–' + fmt(W.bMax, 0) : '—', u: '°', cls: W.ok && W.bMax > 30.5 ? 'bad' : 'good' }, { k: 'GS in wind', v: W.ok ? fmt(W.gsMin, 0) + '–' + fmt(W.gsMax, 0) : '—', u: 'kt' },
-      { k: 'Orbits in ' + fmt(v.oLoit, 0) + ' min', v: fmt(orbits, 1) }, { k: 'Msgs per orbit', v: fmt(perOrbit, 1) }, { k: 'Drift / lap', v: Math.round(o.driftPerOrbit), u: 'm' }, { k: '100 ft/° rule', v: fmt(o.ruleBank, 1), u: '°' }];
+      { k: 'Orbits in ' + fmt(v.oLoit, 0) + ' min', v: fmt(orbits, 1) }, { k: 'Msgs per orbit', v: fmt(perOrbit, 1) }, { k: 'Drift / lap', v: Math.round(o.driftPerOrbit), u: 'm' }, { k: '100 ft/° rule', v: fmt(o.ruleBank, 1), u: '°' }].concat(kpis_extra);
     const params = { ok: W.ok && o.R < o.covR * 4, reason: W.ok ? '' : W.reason, R: o.R, covR: o.covR, covKm2: o.covKm2, tgtR: v.oTgtR, h: o.h, bank: o.bank, tasKt: o.tasKt, periodSec: W.ok ? W.periodSec : o.periodSec, dir: o.dir, wd: v.oWd, ws: v.oWs, depReq: o.depReq, spkAxis: o.spkAxis, drift: o.driftPerOrbit,
       prof: prof ? prof.filter((_, i) => i % 5 === 0).map(q => ({ x: q.x, y: q.y, hdg: q.hdg, gsKt: q.gsKt, bank: q.bank })) : [], uncorr, wind: W.ok ? { bMin: W.bMin, bMax: W.bMax } : null };
     return {
-      fc: F.fc(feats), name: 'Loudspeaker orbit', description: 'Loudspeaker orbit: r ' + Math.round(o.R) + ' m, ' + fmt(o.bank, 0) + '° bank, ' + v.oIas + ' KIAS, ' + v.oAgl + ' ft AGL, ' + fmt(o.covKm2, 1) + ' km² per orbit.',
-      kpis, msgs, tables: rows.length ? [{ title: 'Wind-corrected orbit — round the lap (position of the aircraft from the target)', cols: [{ h: 'AZ FROM TGT', k: 'az' }, { h: 'HDG', k: 'hdg' }, { h: 'GS kt', k: 'gs' }, { h: 'BANK', k: 'bank' }, { h: 'TGT ABAFT BEAM', k: 'aft' }], rows }] : [],
+      fc: F.fc(feats), name: 'Loudspeaker orbit', description: 'Loudspeaker orbit: r ' + Math.round(o.R) + ' m, ' + fmt(o.bank, 0) + '° bank, ' + v.oIas + ' KIAS, ' + v.oAgl + ' ft AGL, ' + fmt(o.covKm2, 1) + ' km² per orbit' + (multi ? ', ' + TS.length + ' targets.' : '.'),
+      kpis, msgs, tables: (seqTbl ? [seqTbl] : []).concat(rows.length ? [{ title: 'Wind-corrected orbit — round the lap (position of the aircraft from the target)', cols: [{ h: 'AZ FROM TGT', k: 'az' }, { h: 'HDG', k: 'hdg' }, { h: 'GS kt', k: 'gs' }, { h: 'BANK', k: 'bank' }, { h: 'TGT ABAFT BEAM', k: 'aft' }], rows }] : []),
       anim: { id: 'bcastO', params },
-      legend: { items: [['#3dd6f5', 'Orbit track (corrected)'], ['#ff5d5d', 'Constant-bank lap'], ['#ffb020', fmt(o.covKm2, 1) + ' km² coverage']], wind: v.oWs > 0.5 ? { dir: v.oWd, spd: v.oWs } : undefined }
+      legend: { items: [['#3dd6f5', 'Orbit track (corrected)'], ['#ff5d5d', 'Constant-bank lap'], ['#ffb020', fmt(o.covKm2, 1) + ' km² coverage']].concat(multi ? [['#9fb3c8', 'Transit between targets']] : []), wind: v.oWs > 0.5 ? { dir: v.oWd, spd: v.oWs } : undefined }
     };
   }
 
@@ -23293,21 +23337,31 @@ MODS.bcast = (function () {
     if (!bc.ok) return { fc: EMPTY_FC(), msgs: [MSG('e', bc.reason)], anim: { id: 'bcast', params: bad } };
     const r = bc.radius, msgs = [], feats = [];
     const params = { ok: true, altFt: v.alt, altM, slantM: v.slant, radius: r, halfAngle: bc.halfAngle, gsKt: v.gs, gsMps, offsetM, chord: bc.chord, timeSec: bc.timeSec };
-    let kpis = [], tables = [];
+    let kpis = [], tables = [], extraK = [];
     if (!route) {
-      const T = M.target.pts[0]; if (!T) return { fc: EMPTY_FC(), empty: 'Place the <b>target</b> on the map.', anim: { id: 'bcast', params } };
-      const Tp = [T.lat, T.lon], P0 = C.destination(Tp, v.hdg + 90, offsetM), along = Math.max(r * 1.7, bc.chord / 2 + 700);
-      const a = C.destination(P0, v.hdg + 180, along), b = C.destination(P0, v.hdg, along);
-      if (HAS_TURF) { const buf = turf.buffer(turf.lineString([ll2c(a), ll2c(b)]), r / 1000, { units: 'kilometers', steps: 24 }); feats.push({ type: 'Feature', properties: { name: 'Audible swath', folder: 'Coverage', stroke: '#3dd6f5', 'stroke-opacity': 0.5, 'stroke-width': 1, dash: '5 5', fill: '#3dd6f5', 'fill-opacity': 0.05 }, geometry: buf.geometry }); }
-      feats.push(F.poly(circlePoly(Tp, r), { name: 'Acoustic footprint (r ' + Math.round(r) + ' m)', description: 'Radius ' + Math.round(r) + ' m from slant range ' + v.slant + ' m at ' + v.alt + ' ft AGL', folder: 'Coverage', stroke: '#ffb020', 'stroke-width': 2.5, fill: '#ffb020', 'fill-opacity': 0.13, tip: 'Radius ' + Math.round(r) + ' m' }));
-      feats.push(F.pt(C.destination(a, C.bearing(a, b), C.haversine(a, b) * 0.1), { cls: 'ac', hdg: C.bearing(a, b), noExport: true, noFit: true, size: 38 }));
-      feats.push(F.line([a, b], { name: 'Pass track ' + pad3(v.hdg) + '°', folder: 'Track', alt_m: altM, stroke: '#3dd6f5', 'stroke-width': 3 }));
-      if (bc.chord > 0) {
-        const pin = C.destination(P0, v.hdg + 180, bc.chord / 2), pout = C.destination(P0, v.hdg, bc.chord / 2);
-        feats.push(F.pt(pin, { name: 'Enter cone', cls: 's', label: 'IN', size: 22, stroke: '#4ade80', folder: 'Track', alt_m: altM }), F.pt(pout, { name: 'Leave cone', cls: 'e', label: 'OUT', size: 22, stroke: '#ff5d5d', folder: 'Track', alt_m: altM }));
-        feats.push(F.pt(C.destination(Tp, 0, r * 1.07), { cls: 'lbl', tone: 'amber', label: fmt(bc.timeSec, 1) + ' s in cone', noExport: true, noFit: true }));
+      const TS = M.target.pts, T = TS[0]; if (!T) return { fc: EMPTY_FC(), empty: 'Place the <b>target</b> on the map.', anim: { id: 'bcast', params } };
+      const multi = TS.length > 1;
+      TS.forEach((Tk, ti) => {
+        const sfx = multi ? ' — ' + tnm(Tk, ti) : '';
+        const Tp = [Tk.lat, Tk.lon], P0 = C.destination(Tp, v.hdg + 90, offsetM), along = Math.max(r * 1.7, bc.chord / 2 + 700);
+        const a = C.destination(P0, v.hdg + 180, along), b = C.destination(P0, v.hdg, along);
+        if (HAS_TURF) { const buf = turf.buffer(turf.lineString([ll2c(a), ll2c(b)]), r / 1000, { units: 'kilometers', steps: 24 }); feats.push({ type: 'Feature', properties: { name: 'Audible swath' + sfx, folder: 'Coverage', stroke: '#3dd6f5', 'stroke-opacity': 0.5, 'stroke-width': 1, dash: '5 5', fill: '#3dd6f5', 'fill-opacity': 0.05 }, geometry: buf.geometry }); }
+        feats.push(F.poly(circlePoly(Tp, r), { name: 'Acoustic footprint (r ' + Math.round(r) + ' m)' + sfx, description: 'Radius ' + Math.round(r) + ' m from slant range ' + v.slant + ' m at ' + v.alt + ' ft AGL', folder: 'Coverage', stroke: '#ffb020', 'stroke-width': 2.5, fill: '#ffb020', 'fill-opacity': 0.13, tip: 'Radius ' + Math.round(r) + ' m' }));
+        feats.push(F.pt(C.destination(a, C.bearing(a, b), C.haversine(a, b) * 0.1), { cls: 'ac', hdg: C.bearing(a, b), noExport: true, noFit: true, size: 38 }));
+        feats.push(F.line([a, b], { name: 'Pass track ' + pad3(v.hdg) + '°' + sfx, folder: 'Track', alt_m: altM, stroke: '#3dd6f5', 'stroke-width': 3 }));
+        if (bc.chord > 0) {
+          const pin = C.destination(P0, v.hdg + 180, bc.chord / 2), pout = C.destination(P0, v.hdg, bc.chord / 2);
+          feats.push(F.pt(pin, { name: 'Enter cone' + sfx, cls: 's', label: 'IN', size: 22, stroke: '#4ade80', folder: 'Track', alt_m: altM }), F.pt(pout, { name: 'Leave cone' + sfx, cls: 'e', label: 'OUT', size: 22, stroke: '#ff5d5d', folder: 'Track', alt_m: altM }));
+          feats.push(F.pt(C.destination(Tp, 0, r * 1.07), { cls: 'lbl', tone: 'amber', label: (multi ? (ti + 1) + ' · ' : '') + fmt(bc.timeSec, 1) + ' s in cone', noExport: true, noFit: true }));
+        }
+        feats.push(F.pt(Tp, { name: multi ? tnm(Tk, ti) : 'Target', description: Tk.lat.toFixed(5) + ', ' + Tk.lon.toFixed(5), folder: 'Coverage', stroke: '#ff5d5d', noMap: true }));
+      });
+      if (multi) {
+        const sq = seqLegs(TS, () => v.gs); feats.push(...sq.feats);
+        tables.push(seqTable(TS, sq, () => fmt(bc.timeSec, 1) + ' s in cone · ' + (Number.isFinite(bc.passes) ? bc.passes + ' pass' + (bc.passes === 1 ? '' : 'es') : 'no pass')));
+        msgs.push(MSG('i', TS.length + ' targets, one pass each in the order listed (' + TS.map(tnm).join(' → ') + '), same heading ' + pad3(v.hdg) + '° and offset. ' + fmt(sq.nm, 1) + ' NM of transit between them ≈ ' + C.fmtDuration(sq.min) + ' at ' + v.gs + ' kt GS. Each pass is drawn on the map as its own track.'));
+        extraK = [{ k: 'Targets', v: TS.length, cls: 'hi' }, { k: 'Transit between targets', v: fmt(sq.nm, 1), u: 'NM' }, { k: 'Transit time', v: C.fmtDuration(sq.min) }];
       }
-      feats.push(F.pt(Tp, { name: 'Target', description: T.lat.toFixed(5) + ', ' + T.lon.toFixed(5), folder: 'Coverage', stroke: '#ff5d5d', noMap: true }));
       if (!bc.offsetOk) msgs.push(MSG('e', 'The track passes ' + Math.round(Math.abs(offsetM)) + ' m from the target, outside the ' + Math.round(r) + ' m footprint — the target is never covered. Reduce the offset.'));
       else {
         msgs.push(MSG('i', 'A listener at the target hears the loudspeaker for ' + fmt(bc.timeSec, 1) + ' s (' + Math.round(bc.chord) + ' m chord at ' + v.gs + ' kt).'));
@@ -23318,6 +23372,7 @@ MODS.bcast = (function () {
       }
       kpis = [{ k: 'Footprint radius', v: Math.round(r), u: 'm', cls: 'hi' }, { k: 'Cone half-angle', v: fmt(bc.halfAngle, 1), u: '°' }, { k: 'Chord at offset', v: Math.round(bc.chord), u: 'm' }, { k: 'Time in cone', v: fmt(bc.timeSec, 1), u: 's', cls: bc.timeSec >= v.msg ? 'good' : 'warn' },
         { k: 'Duration allowance', v: sgn(bc.timeSec - v.msg, 1), u: 's vs ' + v.msg + ' s msg', cls: bc.timeSec >= v.msg ? 'good' : 'warn' }, { k: 'Sound delay', v: fmt(bc.soundLagSec, 2), u: 's' }, { k: 'Words / pass', v: fmt(bc.words, 0) }, { k: 'Passes needed', v: Number.isFinite(bc.passes) ? bc.passes : '—' }, { k: 'Swath width', v: Math.round(bc.swath), u: 'm' }];
+      kpis = kpis.concat(extraK);
     } else {
       const pts = M.route.coords();
       if (pts.length < 2) return { fc: EMPTY_FC(), empty: 'Add <b>at least two route points</b> (click the map or draw a line).', anim: { id: 'bcast', params } };
@@ -24277,7 +24332,7 @@ const SORTIEPLAN = (function () {
   const CEN = e => { const r = e && (e.ring || e.pts); if (!r || !r.length) return null; const g = q => (Array.isArray(q) ? q : [q.lat, q.lon]); return [r.reduce((a, q) => a + g(q)[0], 0) / r.length, r.reduce((a, q) => a + g(q)[1], 0) / r.length]; };
   const AREA = {
     photo: M => ({ ap: [CEN(M.poly), null], flir: [P0(M.ip), P0(M.tgt)], mov: [P0(M.mav), P0(M.mtg)], srch: [P0(M.dat), null] }[M.mt] || [CEN(M.poly), null]),
-    bcast: M => (M.mode === 'r' ? [P0(M.route), PL(M.route)] : [P0(M.target), null]),
+    bcast: M => (M.mode === 'r' ? [P0(M.route), PL(M.route)] : [P0(M.target), M.target.pts.length > 1 ? PL(M.target) : null]),
     tact: M => [P0(M.cp), P0(M.tgt)],
     banner: M => [P0(M.editor), PL(M.editor)],
     rain: M => (M.mode === 'l' ? [P0(M.thr), null] : [P0(M.cloud), null]),
