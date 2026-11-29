@@ -31623,7 +31623,7 @@ const BRIEF_SLIDES = function (C) {
   const awOf = i => { const A = S.aw[i] || (S.aw[i] = awBuild(i)); if (!A.v) { A.v = 2; A.pages.forEach(pg => { pg.h = pg.h.map(t => String(t).replace(/^8\.\d+\./, '')); }); } return A; };
   const awHead = (i, t) => (/^\d/.test(t) ? awNo(i) + '.' + t : t);
   const awPage = (i, pid) => awOf(i).pages.find(q => q.id === pid);
-  const awName = pg => { const b = pg.b[0]; return (b ? (b.n + ' ' + b.t) : (pg.h[pg.h.length - 1] || '')).slice(0, 44); };
+  const awName = pg => { const b = pg.b[0]; return (b ? (b.n + ' ' + b.t + (b.tag ? ' ' + b.tag : '') + (!b.tag && /^Target Procedure|^Ingress|^Egress/i.test(b.t) && pg.tg ? ' (TGT_' + pg.tg + ')' : '')) : (pg.h[pg.h.length - 1] || '')).slice(0, 52); };
   function drawAw(st, i, pid) {
     const P = awPage(i, pid); if (!P) { st.append(E('brs-empty big', 'div', 'ไม่พบหน้านี้')); return; }
     const L = E('brs-awl', 'div'), key = 'aw' + i + '_' + pid, pp = pics(key);
@@ -31641,11 +31641,46 @@ const BRIEF_SLIDES = function (C) {
     const sh = S.awStyle === 'short';
     st.append(sh ? head('8', 'AIRWORK') : head('18', 'MISSION PROFILE'), E('brs-awsub', 'div', [awNo(i) + (sh ? ' MISSION PROFILE ' : ' AIRWORKS ') , E('brs-awg', 'span', '(' + awTitle(m.name) + ')')]), body);
   }
+  /* several targets: add / remove the page set of the next target (IP_B, Ingress, Target Procedure, Egress, Target Area Detail …) and keep the number-of-targets and time-over-target lines in step */
+  const awLet = n => String.fromCharCode(64 + n), awTgts = n => Array.from({ length: n }, (_, k) => 'TGT_' + awLet(k + 1)).join(' / ');
+  const AW_KIND = { ip: /^Initial Point/i, ing: /^Ingress/i, tp: /^Target Procedure/i, egr: /^Egress/i, ta: /^Targets? Area/i };
+  const awKind = pg => { const t = pg.b[0] && pg.b[0].t || ''; return Object.keys(AW_KIND).find(k => AW_KIND[k].test(t)) || ''; };
+  function awSyncN(A) {                                            // "Number of tracks" value, only while it is still the automatic text
+    const pg = A.pages.find(q => q.b[0] && /Number of Targets/i.test(q.b[0].t)), it = pg && pg.b[0].items[0], n = A.tg || 1; if (!it) return;
+    const auto = A.autoN, nv = 'มี ' + n + ' เป้าหมาย (' + awTgts(n) + ')';
+    if (!it.v || it.v === auto) { it.v = n > 1 ? nv : ''; A.autoN = n > 1 ? nv : ''; }
+  }
+  function awAddTarget(i) {
+    const A = awOf(i), n = (A.tg || 1) + 1, L = awLet(n), M = awLet(n + 1), pv = awLet(n - 1); let made = 0, first = null;
+    if (n === 2) A.pages.forEach(pg => { const b = pg.b[0], k = awKind(pg); if (!b) return;   // label target A once there are two
+      if (k === 'ing' && !b.sub) b.sub = '(Over IP_A Direct TGT_A)'; if (k === 'tp' && !b.tag) b.tag = '(TGT_A)'; if (k === 'egr' && !b.sub) b.sub = '(Over TGT_A Direct next IP_B)'; });
+    Object.keys(AW_KIND).forEach(k => {
+      const idx = A.pages.map((q, j) => (awKind(q) === k && (!q.tg || q.tg === pv) ? j : -1)).filter(j => j >= 0).pop(); if (idx == null) return;
+      const c = JSON.parse(JSON.stringify(A.pages[idx])), b = c.b[0]; c.id = 'p' + (++A.seq); c.tg = L;
+      c.b.forEach(x => { x.na = 0; x.items.forEach(it => { it.v = ''; }); });
+      if (k === 'ip') b.tag = '(IP_' + L + ')'; else if (k === 'ta') b.tag = '(TGT_' + L + ')'; else if (k === 'tp') b.tag = '(TGT_' + L + ')';
+      else if (k === 'ing') b.sub = '(Over IP_' + L + ' Direct TGT_' + L + ')'; else if (k === 'egr') b.sub = '(Over TGT_' + L + ' Direct next IP_' + M + ')';
+      A.pages.splice(idx + 1, 0, c); made++; first = first || c.id;
+    });
+    const tt = A.pages.find(q => q.b[0] && /Time Over Targets/i.test(q.b[0].t)); if (tt) { const it = tt.b[0].items; it.push({ n: (it.length + 1) + ')', t: 'TGT_' + L + ' ใช้เวลาทั้งหมดประมาณ … นาที', v: '', i: 0, tg: L }); }
+    if (!made && !tt) return null;
+    A.tg = n; awSyncN(A); return first || (tt && tt.id);
+  }
+  function awDelTarget(i) {
+    const A = awOf(i), n = A.tg || 1; if (n < 2) return false; const L = awLet(n);
+    A.pages = A.pages.filter(q => q.tg !== L);
+    A.pages.forEach(q => q.b.forEach(b => { b.items = b.items.filter(it => it.tg !== L); }));
+    A.tg = n - 1; awSyncN(A); return true;
+  }
   function edAw(p, i, pid, rd) {
     const A = awOf(i), P = awPage(i, pid); if (!P) return;
     const re = () => rd(true);
     p.append(E('brs-fine', 'p', 'ฟอร์ม AIRWORKS ของ ' + tsName(i) + ' — หัวข้อมาจาก Briefing Guide · พิมพ์ _ เพื่อทำตัวห้อย เช่น IP_A · ข้อความที่กรอกในช่อง “ค่า” จะขึ้นเป็นตัวแดงใต้หัวข้อนั้น'));
     p.append(field('เลขข้อของสไลด์', h('select', { class: 'brs-in sm', onchange: ev => { S.awStyle = ev.target.value; save(); rd(true); } }, h('option', { value: 'std', selected: S.awStyle !== 'short' ? true : null }, 'แบบมาตรฐาน — 18. MISSION PROFILE › 18.1 AIRWORKS'), h('option', { value: 'short', selected: S.awStyle === 'short' ? true : null }, 'แบบ Short Briefing — 8. AIRWORK › 8.2 MISSION PROFILE'))));
+    const nT = A.tg || 1;
+    p.append(E('brs-awe', 'div', [E('brs-fine', 'p', 'จำนวนเป้าหมายของภารกิจนี้: ' + nT + ' (' + awTgts(nT) + ') — ปุ่มเพิ่มจะสร้างชุดหน้า IP / Ingress / Target / Egress / Target Area ของเป้าหมายถัดไป (ว่างไว้ให้กรอก) และเพิ่มบรรทัดเวลาเหนือเป้าหมาย'),
+      E('brs-row', 'div', [h('button', { type: 'button', class: 'btn sm', onclick: () => { const id = awAddTarget(i); if (!id) { alert('ภารกิจนี้ไม่มีหน้า IP / Target ให้ทำสำเนา — ใช้ปุ่ม “ทำสำเนาหน้านี้” แทน'); return; } save(); rd(true, Math.max(0, deck().findIndex(q => q.id === 'aw' + i + '_' + id))); } }, '＋ เพิ่มเป้าหมาย (TGT_' + awLet(nT + 1) + ')'),
+        h('button', { type: 'button', class: 'btn sm ghost', disabled: nT < 2 ? true : null, onclick: () => { if (confirm('ลบเป้าหมาย TGT_' + awLet(nT) + ' และหน้าที่สร้างให้ (ข้อความที่กรอกในหน้านั้นจะหาย) ?')) { Object.keys(S.img).forEach(k => { const m = /^aw(\d+)_(.+)$/.exec(k); if (m && +m[1] === i && !awPage(i, m[2])) return; }); awDelTarget(i); Object.keys(S.img).forEach(k => { const m = /^aw(\d+)_(.+)$/.exec(k); if (m && +m[1] === i && !awPage(i, m[2])) delete S.img[k]; }); save(); rd(true, Math.max(0, deck().findIndex(q => q.id.indexOf('aw' + i + '_') === 0))); } } }, '− ลบเป้าหมายล่าสุด')])]));
     P.h.forEach((t, k) => p.append(field('หัวข้อบรรทัดที่ ' + (k + 1) + ' (เลขนำหน้าเติมให้เอง)', inp(t, v => { P.h[k] = v; }, '', rd))));
     P.b.forEach((b, bi) => {
       const box = E('brs-awe', 'div');
