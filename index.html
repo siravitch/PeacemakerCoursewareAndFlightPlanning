@@ -2635,6 +2635,9 @@ html[data-brs-show="1"] body{overflow:hidden}
 .brs-hot{color:#e11d1d}
 .brs-ntwin{color:#1d3a8a;font-weight:700;margin-top:.2em}.brs-ntwin.warn{color:#b45309}
 .brs-ntr{display:flex;flex-direction:column;gap:6px}.brs-ntr svg{width:560px;height:auto;display:block;border-radius:4px}
+.brs-zw{position:relative;overflow:hidden;border-radius:4px;touch-action:none;cursor:grab;width:560px}.brs-zw.drag{cursor:grabbing}.brs-zw svg{user-select:none;-webkit-user-select:none}
+.brs-zc{position:absolute;top:8px;left:8px;display:flex;flex-direction:column;gap:4px;z-index:3}.brs-zb{width:34px;height:34px;border:1px solid #223;border-radius:6px;background:#fffffff0;color:#223;font:700 20px/1 var(--sans,system-ui);cursor:pointer;padding:0}.brs-zb:hover{background:#e8f0fa}
+html[data-brs-print] .brs-zc{display:none!important}
 .brs-ntfn{font-size:12px;line-height:1.3;color:#556;text-align:right}
 .brs-ntp{display:flex;gap:6px}.brs-ntp .brs-pics{display:flex;gap:6px;width:100%}.brs-ntp img{max-height:150px;object-fit:cover;flex:1;min-width:0;border-radius:4px}
 .brs-ntpre{white-space:pre-wrap;font-size:12px;background:var(--bg2,#0e1a26);padding:6px 8px;border-radius:6px;margin:0}
@@ -31109,7 +31112,7 @@ const BRIEF_SLIDES = function (C) {
 
   /* ---------------- state ---------------- */
   const dflt = () => ({ v: 1, i: 0, title: 'Pre-Flight Briefing', briefer: '', date: '', roll: [{ n: '', r: 'pilot' }, { n: '', r: 'co-pilot' }], emerg: [], prim: null, more: [], alt: { k: 'na' }, objMode: 'train', objTxt: '', prof: null,
-    txt: {}, img: {}, aw: {}, card: {}, radio: null, radioNote: '*** UHF : 255.8\nEmergency : 121.5 / 243.0', areas: null, extra: [], off: {}, pull: { nav: true, wb: true, fuel: true, perf: true, mc: true } });
+    txt: {}, img: {}, aw: {}, card: {}, radio: null, radioNote: '*** UHF : 255.8\nEmergency : 121.5 / 243.0', areas: null, extra: [], off: {}, nz: {}, pull: { nav: true, wb: true, fuel: true, perf: true, mc: true } });
   let S = dflt(), loaded = false;
   const isSp = p => p && typeof p.k === 'string' && p.k.indexOf('sp:') === 0;
   const legacy = () => { if (isSp(S.prim)) S.prim = null; if (isSp(S.alt)) S.alt = null; if (S.more) S.more = S.more.filter(m => !isSp(m)); };   // older saves copied the ticked special missions into the sortie lines: they are topic sets, not the sortie
@@ -31554,6 +31557,32 @@ const BRIEF_SLIDES = function (C) {
     c.append(E('brs-ntsm', 'div', g.items.length ? 'NOTAM ' + g.items.length + ' รายการ' : 'ไม่มี NOTAM ของสนามบินนี้ในไฟล์ที่นำเข้า'));
     st.append(c);
   }
+  /* NOTAM map with zoom: + / − / ⌂ buttons, mouse wheel (about the pointer), drag to pan, pinch-free; the view is kept per NOTAM in S.nz and is what is printed.
+     mk() draws the map for the saved view; while dragging only a CSS shift is shown, the map is redrawn on release. */
+  function mkZoomMap(id, mk) {
+    let svg = mk(); if (!svg) return null;
+    const wrap = E('brs-zw', 'div', [svg]); wrap.title = 'ซูม: ปุ่ม + − / ลูกกลิ้งเมาส์ / ดับเบิลคลิก · ลากเพื่อเลื่อน · ⌂ กลับมุมมองเดิม'; const cur = () => { const v = svg.__v; return { z: v.zoom, lat: v.lat0, lon: v.lon0, v }; };
+    const put = (z, la, lo) => { z = Math.max(0.25, Math.min(64, z)); if (!S.nz) S.nz = {}; S.nz[id] = { z, lat: la, lon: lo }; save(); redraw(); };
+    const redraw = () => { const n = mk(); if (!n) return; svg.replaceWith(n); svg = n; };
+    const reset = () => { if (S.nz) delete S.nz[id]; save(); redraw(); };
+    const zoomAt = (f, px, py) => {                       // keep the point under (px, py) (viewBox pixels) where it is
+      const c = cur(), v = c.v, nz = Math.max(0.25, Math.min(64, c.z * f)), k = nz / c.z; if (k === 1) return;
+      const lon = v.lon0 + (px - v.W / 2) / (v.kx * v.sc), lat = v.lat0 - (py - v.H / 2) / (v.ky * v.sc), nsc = v.sc * k;
+      put(nz, lat + (py - v.H / 2) / (v.ky * nsc), lon - (px - v.W / 2) / (v.kx * nsc));
+    };
+    const btn = (t, tip, fn) => h('button', { type: 'button', class: 'brs-zb', title: tip, 'aria-label': tip, onclick: ev => { ev.stopPropagation(); fn(); } }, t);
+    wrap.append(E('brs-zc', 'div', [btn('+', 'ซูมเข้า', () => { const v = svg.__v; zoomAt(1.6, v.W / 2, v.H / 2); }), btn('−', 'ซูมออก', () => { const v = svg.__v; zoomAt(1 / 1.6, v.W / 2, v.H / 2); }), btn('⌂', 'กลับมุมมองเดิม (พอดีกรอบ)', reset)]));
+    const pos = ev => { const r = svg.getBoundingClientRect(), v = svg.__v; return { x: (ev.clientX - r.left) / r.width * v.W, y: (ev.clientY - r.top) / r.height * v.H, k: r.width / v.W }; };
+    wrap.addEventListener('wheel', ev => { ev.preventDefault(); ev.stopPropagation(); const q = pos(ev); zoomAt(ev.deltaY < 0 ? 1.25 : 0.8, q.x, q.y); }, { passive: false });
+    let drag = null;
+    wrap.addEventListener('pointerdown', ev => { if (ev.target.closest('.brs-zc') || ev.button > 0) return; ev.stopPropagation(); const q = pos(ev); drag = { x0: ev.clientX, y0: ev.clientY, k: q.k, c: cur() }; try { wrap.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ } wrap.classList.add('drag'); });
+    wrap.addEventListener('pointermove', ev => { if (!drag) return; svg.style.transform = 'translate(' + (ev.clientX - drag.x0) / drag.k + 'px,' + (ev.clientY - drag.y0) / drag.k + 'px)'; });
+    const end = ev => { if (!drag) return; const d = drag; drag = null; wrap.classList.remove('drag'); svg.style.transform = ''; const dx = (ev.clientX - d.x0) / d.k, dy = (ev.clientY - d.y0) / d.k; if (Math.abs(dx) + Math.abs(dy) < 2) return; const v = d.c.v; put(d.c.z, v.lat0 + dy / (v.ky * v.sc), v.lon0 - dx / (v.kx * v.sc)); };
+    wrap.addEventListener('pointerup', end); wrap.addEventListener('pointercancel', end);
+    ['touchstart', 'touchend'].forEach(t => wrap.addEventListener(t, ev => ev.stopPropagation(), { passive: true }));   // a swipe on the map pans it, it does not change the slide
+    wrap.addEventListener('dblclick', ev => { ev.stopPropagation(); const q = pos(ev); zoomAt(2, q.x, q.y); });
+    return wrap;
+  }
   function drawNtItem(st, it, g) {
     const N = NTM(), body = E('brs-body brs-nt', 'div'), stt = N.status(it), pp = pics(N.slideId(it)), th = N.thaiOf(it), cl = N.core;
     const raw = E('brs-ntraw', 'div', [E('brs-ntrh', 'div', (it.ids.length > 1 ? it.ids.join(' = ') : it.num) + (it.rep ? '  (แทน ' + it.rep + ')' : '')),
@@ -31561,7 +31590,8 @@ const BRIEF_SLIDES = function (C) {
     const vl = cl.vlim(it), thl = th.split('\n').map(hotLine);
     const left = E('brs-col', 'div', [raw, E('brs-ntth', 'div', thl), it.d ? E('brs-ntl dim', 'div', 'ช่วงเวลา: ' + cl.utcRange(it.d).replace(/^DAILY/i, 'ทุกวัน')) : null, vl ? E('brs-ntl', 'div', 'ความสูง ' + vl) : null,
       E('brs-ntwin' + (stt === 'active' ? '' : ' warn'), 'div', cl.windowTh(it) + (stt === 'active' ? '' : '  ·  ' + N.STH[stt]))]);
-    const svg = N.mapSvg(it, { w: 560, h: pp ? 300 : 470 });
+    const id = N.slideId(it), mk = () => { const z = S.nz && S.nz[id]; return N.mapSvg(it, { w: 560, h: pp ? 300 : 470, zoom: z ? z.z : 1, c: z ? { lat: z.lat, lon: z.lon } : null }); };
+    const svg = mkZoomMap(id, mk);
     const right = E('brs-ntr', 'div', [svg || E('brs-empty', 'div', 'ไม่มีพิกัดให้วาดแผนที่'), E('brs-ntfn', 'div', N.sat() ? 'ภาพดาวเทียม Esri (ต้องต่อเน็ต) + ตำแหน่งวาดจากพิกัด — ถ้าภาพไม่ขึ้นจะเป็นแผนที่วาดเปล่า' : 'ภาพวาดจากพิกัด — ไม่ใช่ภาพดาวเทียม'), pp ? E('brs-ntp', 'div', pp) : null]);
     body.append(left, right); st.append(head('', g.apt || ('EN-ROUTE' + (it.locName ? ' · ' + it.locName : ''))), body);
   }
@@ -33512,9 +33542,9 @@ const NOTAM = (function () {
     if (!P.length && A) P.push([A.lat, A.lon]);
     if (!P.length) return null;
     let la0 = Math.min(...P.map(p => p[0])), la1 = Math.max(...P.map(p => p[0])), lo0 = Math.min(...P.map(p => p[1])), lo1 = Math.max(...P.map(p => p[1]));
-    const lat0 = (la0 + la1) / 2, lon0 = (lo0 + lo1) / 2, kx = 111320 * Math.cos(rad(lat0)), ky = 110574;
+    const lat0 = o.c ? o.c.lat : (la0 + la1) / 2, lon0 = o.c ? o.c.lon : (lo0 + lo1) / 2, kx = 111320 * Math.cos(rad(lat0)), ky = 110574, zoom = o.zoom > 0 ? o.zoom : 1;      // o.zoom / o.c: the viewer's zoom and centre (1 = the fitted view)
     let sx = (lo1 - lo0) * kx * 1.3, sy = (la1 - la0) * ky * 1.3; sx = Math.max(sx, 2 * minHalf); sy = Math.max(sy, 2 * minHalf);
-    const sc = Math.min((W - 2 * pad) / sx, (H - 2 * pad) / sy), X = lon => W / 2 + (lon - lon0) * kx * sc, Y = lat => H / 2 - (lat - lat0) * ky * sc;
+    const sc = Math.min((W - 2 * pad) / sx, (H - 2 * pad) / sy) * zoom, X = lon => W / 2 + (lon - lon0) * kx * sc, Y = lat => H / 2 - (lat - lat0) * ky * sc;
     const inv = (px, py) => ({ lat: lat0 - (py - H / 2) / (ky * sc), lon: lon0 + (px - W / 2) / (kx * sc) });
     const tl = inv(0, 0), br = inv(W, H), vb = [br.lat, tl.lat, tl.lon, br.lon], spanM = Math.max(W / sc, H / sc), mPerPx = 1 / sc;
     let s = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" class="nt-map" role="img" aria-label="แผนที่วาดจากพิกัด ' + esc(it.num) + '"><defs><clipPath id="ntc"><rect width="' + W + '" height="' + H + '"/></clipPath></defs><rect width="' + W + '" height="' + H + '" fill="#f4f1ea"/><g clip-path="url(#ntc)">';
@@ -33569,7 +33599,7 @@ const NOTAM = (function () {
     s += '<g transform="translate(' + (W - 28) + ' 44)"><path d="M0 -22 L9 6 L0 0 L-9 6Z" fill="#223"/><text y="22" text-anchor="middle" font-size="14" font-weight="700" fill="#223">N</text></g>';
     if (satN) s += '<text x="6" y="' + (H - 22) + '" font-size="11" fill="#fff" stroke="#0b1420" stroke-width="2.5" paint-order="stroke">Imagery © Esri, Maxar, Earthstar Geographics</text>';
     s += '</g><rect x="0.5" y="0.5" width="' + (W - 1) + '" height="' + (H - 1) + '" fill="none" stroke="#223" stroke-width="1.5"/></svg>';
-    const d = document.createElement('div'); d.innerHTML = s; return d.firstChild;
+    const d = document.createElement('div'); d.innerHTML = s; const svgEl = d.firstChild; svgEl.__v = { lat0, lon0, kx, ky, sc, zoom, W, H }; return svgEl;
   }
 
   /* ---------- map layer ---------- */
