@@ -23162,12 +23162,17 @@ MODS.bcast = (function () {
     animDesc: 'Top view: the aircraft holds a ground circle round the target with the speaker beam on it (red dashes = the same lap flown at constant bank, drifting downwind). Rear view: bank, 20° speaker mount and the depression needed to reach the target.' };
   M.target = new PointsEditor({ id: 'bt', title: 'Targets · flown in the order listed', min: 1, max: 12, names: true, noDraw: true, noun: 'targets', tag: i => ({ cls: 'tgt', text: String(i + 1) }), defName: i => 'Target ' + (i + 1), onChange: () => M.touch() });
   M.route = new PointsEditor({ id: 'br', min: 2, max: 30, names: true, tag: rngTag('s', 'e'), defName: defWp, onChange: () => M.touch() });
-  M.editors = [M.target, M.route]; M.geoTitle = 'Target / route · map';
+  /* optional Contact Point and Initial Point: the ingress CP → IP → Target 1. The brief's "CP / IP DETAILS" items read their coordinates from these two editors (pointPull). */
+  const mkCI = (id, tag, name, title) => new PointsEditor({ id, title, min: 0, max: 1, names: false, tag: () => tag, defName: () => name, onChange: () => M.touch() });
+  M.cp = mkCI('bcp', { cls: 'cp', text: 'CP', size: 30 }, 'CP', 'Contact Point (CP) · optional');
+  M.ip = mkCI('bip', { cls: 'ip', text: 'IP', size: 28 }, 'IP', 'Initial Point (IP) · optional');
+  M.editors = [M.target, M.route, M.cp, M.ip]; M.geoTitle = 'CP · IP · target / route · map';
   M.defaultGeo = () => {
     M.target.set([{ name: 'Target 1', lat: 11.70, lon: 99.74 }], true);
+    M.cp.set([], true); M.ip.set([], true);
     M.route.set([{ name: 'WP1', lat: 11.64, lon: 99.70 }, { name: 'WP2', lat: 11.70, lon: 99.76 }, { name: 'WP3', lat: 11.75, lon: 99.84 }], true);
   };
-  M.activeEditors = () => (M.mode === 'r' ? [M.route] : [M.target]);
+  M.activeEditors = () => (M.mode === 'r' ? [M.route] : [M.cp, M.ip, M.target]);
   const isT = r => r.mode === 't', isO = r => r.mode === 'o', notO = r => r.mode !== 'o';
   M.sections = [
     { t: 'Broadcast mode', open: true, fields: [
@@ -23231,6 +23236,25 @@ MODS.bcast = (function () {
       feats.push(F.line([A, B], { name: 'Transit ' + tnm(TS[i - 1], i - 1) + ' → ' + tnm(TS[i], i), description: Math.round(C.m2nm(d) * 10) / 10 + ' NM, ' + pad3(brg) + '°', folder: 'Transit', stroke: '#9fb3c8', 'stroke-width': 2, dash: '2 7' }));
     }
     return { legs, feats, nm: legs.reduce((a, l) => a + C.m2nm(l.d), 0), min: legs.reduce((a, l) => a + (Number.isFinite(l.min) ? l.min : 0), 0) };
+  }
+  /* CP → IP → Target 1 (either point may be left out): drawn, listed with bearing / distance / ground speed / time, and exported to KML */
+  function cpipLegs(TS, gsFor) {
+    const CP = M.cp.pts[0], IP = M.ip.pts[0], T = TS[0]; if (!T || (!CP && !IP)) return null;
+    const ch = [CP && { id: 'CP', nm: CP.name || 'CP', p: CP, col: '#3dd6f5', what: 'Contact Point' }, IP && { id: 'IP', nm: IP.name || 'IP', p: IP, col: '#ffb020', what: 'Initial Point' }, { id: 'TGT', nm: tnm(T, 0), p: T, col: '#ff5d5d', what: 'first target' }].filter(Boolean);
+    const feats = [], rows = []; let nm = 0, min = 0, bad = false;
+    ch.forEach((c, i) => {
+      const P = [c.p.lat, c.p.lon]; let L = null;
+      if (i) {
+        const A = [ch[i - 1].p.lat, ch[i - 1].p.lon], d = C.haversine(A, P), brg = C.bearing(A, P), gs = gsFor(brg), t = gs > 0 ? d / C.kt2ms(gs) / 60 : NaN;
+        L = { d, brg, gs, t }; nm += C.m2nm(d); if (Number.isFinite(t)) min += t; else bad = true;
+        feats.push(F.line([A, P], { name: 'Ingress ' + ch[i - 1].id + ' → ' + c.id, description: fmt(C.m2nm(d), 1) + ' NM, ' + pad3(brg) + '°' + (Number.isFinite(t) ? ', ' + fmt(t, 1) + ' min at ' + fmt(gs, 0) + ' kt GS' : ''), folder: 'Ingress', stroke: '#3dd6f5', 'stroke-width': 2.5, dash: '8 5' }));
+      }
+      if (c.id !== 'TGT') feats.push(F.pt(P, { name: c.id + ' — ' + c.what, description: P[0].toFixed(5) + ', ' + P[1].toFixed(5), folder: 'Points', stroke: c.col, noMap: true }));
+      rows.push({ pt: c.id === 'TGT' ? c.nm : c.id + (c.nm !== c.id ? ' · ' + c.nm : ''), pos: P[0].toFixed(4) + ', ' + P[1].toFixed(4), brg: L ? pad3(L.brg) + '°' : '—', dist: L ? fmt(C.m2nm(L.d), 1) : '—', gs: L && L.gs > 0 ? fmt(L.gs, 0) : '—', tr: L && Number.isFinite(L.t) ? fmt(L.t, 1) : '—' });
+    });
+    const names = ch.map(c => c.id === 'TGT' ? c.nm : c.id).join(' → ');
+    return { feats, nm, min, bad, msg: MSG(bad ? 'e' : 'i', 'Ingress ' + names + ': ' + fmt(nm, 1) + ' NM' + (bad ? ' — the crosswind is too strong to hold a leg, time not computed.' : ' ≈ ' + C.fmtDuration(min) + ' at the plan\'s speed and wind.')),
+      table: { title: 'Ingress — ' + names + ' (points of the plan)', cols: [{ h: 'POINT', k: 'pt' }, { h: 'POSITION', k: 'pos' }, { h: 'LEG BRG', k: 'brg' }, { h: 'LEG NM', k: 'dist' }, { h: 'GS kt', k: 'gs' }, { h: 'LEG MIN', k: 'tr' }], rows } };
   }
   function seqTable(TS, sq, onTask) {
     return { title: 'Target sequence — in the order listed', cols: [{ h: '#', k: 'n' }, { h: 'TARGET', k: 'nm' }, { h: 'POSITION', k: 'pos' }, { h: 'LEG BRG', k: 'brg' }, { h: 'LEG NM', k: 'dist' }, { h: 'GS kt', k: 'gs' }, { h: 'LEG MIN', k: 'tr' }, { h: 'ON TARGET', k: 'on' }],
@@ -23325,6 +23349,8 @@ MODS.bcast = (function () {
       }
       kpis_extra = [{ k: 'Targets', v: TS.length, cls: 'hi' }, { k: 'Coverage, all targets', v: fmt(TS.length * o.covKm2, 1), u: 'km²' }, { k: 'Transit between targets', v: fmt(sq.nm, 1), u: 'NM' }, { k: 'Transit time', v: C.fmtDuration(sq.min) }, { k: 'Time on task', v: C.fmtDuration(onTime), cls: 'good' }];
     }
+    const gsO = brg => { const tas = o.tasKt; if (!(v.oWs > 0.5)) return tas; const rel = (v.oWd - brg) * C.D2R, sw = v.oWs * Math.sin(rel) / tas; return Math.abs(sw) >= 1 ? NaN : tas * Math.sqrt(1 - sw * sw) - v.oWs * Math.cos(rel); };
+    const ci = cpipLegs(TS, gsO); if (ci) { feats.push(...ci.feats); msgs.unshift(ci.msg); }
     if (W.ok) M.fuelHand = { n: TS.length, names: TS.map(tnm), min: v.oLoit, altMsl: v.oAgl + (v.oElevT || 0), tas: o.tasKt, legs: seqTbl ? sqLegsFuel : [] };
     /* ---- Ingress / Egress: Phase Manual ch. 9 (LOUD SPEAKER, SOP 6–7) beside this plan */
     const inB = (x, r) => x >= r[0] && x <= r[1] ? 'c-green' : 'c-amber';
@@ -23350,7 +23376,7 @@ MODS.bcast = (function () {
       prof: prof ? prof.filter((_, i) => i % 5 === 0).map(q => ({ x: q.x, y: q.y, hdg: q.hdg, gsKt: q.gsKt, bank: q.bank })) : [], uncorr, wind: W.ok ? { bMin: W.bMin, bMax: W.bMax } : null };
     return {
       fc: F.fc(feats), name: 'Loudspeaker orbit', description: 'Loudspeaker orbit: r ' + Math.round(o.R) + ' m, ' + fmt(o.bank, 0) + '° bank, ' + v.oIas + ' KIAS, ' + v.oAgl + ' ft AGL, ' + fmt(o.covKm2, 1) + ' km² per orbit' + (multi ? ', ' + TS.length + ' targets.' : '.'),
-      kpis, msgs, tables: (seqTbl ? [seqTbl] : []).concat([ieTbl], rows.length ? [{ title: 'Wind-corrected orbit — round the lap (position of the aircraft from the target)', cols: [{ h: 'AZ FROM TGT', k: 'az' }, { h: 'HDG', k: 'hdg' }, { h: 'GS kt', k: 'gs' }, { h: 'BANK', k: 'bank' }, { h: 'TGT ABAFT BEAM', k: 'aft' }], rows }] : []),
+      kpis, msgs, tables: (seqTbl ? [seqTbl] : []).concat(ci ? [ci.table] : [], [ieTbl], rows.length ? [{ title: 'Wind-corrected orbit — round the lap (position of the aircraft from the target)', cols: [{ h: 'AZ FROM TGT', k: 'az' }, { h: 'HDG', k: 'hdg' }, { h: 'GS kt', k: 'gs' }, { h: 'BANK', k: 'bank' }, { h: 'TGT ABAFT BEAM', k: 'aft' }], rows }] : []),
       anim: { id: 'bcastO', params },
       legend: { items: [['#3dd6f5', 'Orbit track (corrected)'], ['#ff5d5d', 'Constant-bank lap'], ['#ffb020', fmt(o.covKm2, 1) + ' km² coverage']].concat(multi ? [['#9fb3c8', 'Transit between targets']] : []), wind: v.oWs > 0.5 ? { dir: v.oWd, spd: v.oWs } : undefined }
     };
@@ -23390,6 +23416,7 @@ MODS.bcast = (function () {
         msgs.push(MSG('i', TS.length + ' targets, one pass each in the order listed (' + TS.map(tnm).join(' → ') + '), same heading ' + pad3(v.hdg) + '° and offset. ' + fmt(sq.nm, 1) + ' NM of transit between them ≈ ' + C.fmtDuration(sq.min) + ' at ' + v.gs + ' kt GS. Each pass is drawn on the map as its own track.'));
         extraK = [{ k: 'Targets', v: TS.length, cls: 'hi' }, { k: 'Transit between targets', v: fmt(sq.nm, 1), u: 'NM' }, { k: 'Transit time', v: C.fmtDuration(sq.min) }];
       }
+      const ci = cpipLegs(TS, () => v.gs); if (ci) { feats.push(...ci.feats); tables.push(ci.table); msgs.unshift(ci.msg); }
       if (!bc.offsetOk) msgs.push(MSG('e', 'The track passes ' + Math.round(Math.abs(offsetM)) + ' m from the target, outside the ' + Math.round(r) + ' m footprint — the target is never covered. Reduce the offset.'));
       else {
         msgs.push(MSG('i', 'A listener at the target hears the loudspeaker for ' + fmt(bc.timeSec, 1) + ' s (' + Math.round(bc.chord) + ' m chord at ' + v.gs + ' kt).'));
@@ -32072,11 +32099,15 @@ const BRIEF = (function () {
     if (!M) return null;
     const k = node.key, pts = pointsOf(M); if (!pts.length) return null;
     const pick = re => pts.filter(p => re.test(p.name + ' ' + p.tag + ' ' + p.title));
+    if (/INGRESSPROCEDURE>TRACKTURNPATTERN/.test(k)) {              // the CP → IP → target legs of the loudspeaker plan (bearing, distance, ground speed, time)
+      const t = M.last && M.last.tables && M.last.tables.find(q => /^Ingress — /.test(q.title || '')); if (!t) return null;
+      const o = []; t.rows.forEach((r, i) => { if (i) o.push(t.rows[i - 1].pt + ' → ' + r.pt + '  ' + r.brg + ' · ' + r.dist + ' NM · GS ' + r.gs + ' kt · ' + r.tr + ' min'); }); return o.length ? o : null;
+    }
     let sel = null, lab = '';
     if (/CONTACTPOINTDETAILS>NAVAIDS/.test(k)) { sel = pick(/\bCP\b|contact/i); lab = 'CP'; }
     else if (/INITIALPOINTDETAILS>NAVAIDS/.test(k)) { sel = pick(/\bIP\b|initial/i); lab = 'IP'; }
     else if (/TARGETSAREADETAILS>NAVAIDS/.test(k)) { sel = pick(/tgt|target|DZ|datum|cloud|drop|◎|☁/i); lab = 'TARGET'; }
-    return sel && sel.length ? sel.map(p => lab + ' ' + (p.name || p.tag) + '  ' + ll(p.lat, p.lon)) : null;
+    return sel && sel.length ? sel.map(p => lab + (p.name && p.name !== lab ? ' ' + p.name : '') + '  ' + ll(p.lat, p.lon)) : null;
   }
 
   /* ---------------- the outline of the chosen briefing ---------------- */
