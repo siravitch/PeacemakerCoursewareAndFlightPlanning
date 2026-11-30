@@ -23309,6 +23309,16 @@ MODS.bcast = (function () {
       }
       kpis_extra = [{ k: 'Targets', v: TS.length, cls: 'hi' }, { k: 'Coverage, all targets', v: fmt(TS.length * o.covKm2, 1), u: 'km²' }, { k: 'Transit between targets', v: fmt(sq.nm, 1), u: 'NM' }, { k: 'Transit time', v: C.fmtDuration(sq.min) }, { k: 'Time on task', v: C.fmtDuration(onTime), cls: 'good' }];
     }
+    /* ---- Ingress / Egress: Phase Manual ch. 9 (LOUD SPEAKER, SOP 6–7) beside this plan */
+    const inB = (x, r) => x >= r[0] && x <= r[1] ? 'c-green' : 'c-amber';
+    const ieTbl = { title: 'Ingress / Egress — Phase Manual ch. 9 (SOP 5–7, p. 233–241) vs this plan', cols: [{ h: 'PHASE', k: 'ph' }, { h: 'ITEM', k: 'it' }, { h: 'PHASE MANUAL', k: 'pm' }, { h: 'THIS PLAN', k: 'pl' }],
+      rows: [
+        { ph: 'INGRESS', it: 'Airspeed', pm: '60–100 KIAS', pl: v.oIas + ' KIAS', _c: { pl: inB(v.oIas, SOP.ias) } },
+        { ph: 'INGRESS', it: 'Altitude', pm: 'Level at 1,000 ft (target near the field) or Safety Altitude (far); descend to 700 ft AGL before the target — use 700–1,000 ft AGL', pl: v.oAgl + ' ft AGL = ' + Math.round(msl) + ' ft MSL over the target', _c: { pl: inB(v.oAgl, SOP.agl) } },
+        { ph: 'INGRESS', it: 'Power', pm: 'Reduce power at the target, RPM 90–92 % (lower engine noise)', pl: v.oRpm + ' % RPM', _c: { pl: inB(v.oRpm, SOP.rpm) } },
+        { ph: 'INGRESS', it: 'Track / turn / pattern', pm: 'Orbit the target to the LEFT; bank 20–30° by target size (100 ft per 1° of bank); speaker on the target all the time; allow for wind and target area', pl: (left ? 'Left' : 'Right') + ' orbit · nominal bank ' + fmt(o.bank, 0) + '°' + (W.ok && v.oWs > 0.5 ? ' (' + fmt(W.bMin, 0) + '–' + fmt(W.bMax, 0) + '° in wind)' : '') + ' · r ' + Math.round(o.R) + ' m', _c: { pl: !left ? 'c-amber' : inB(o.bank, SOP.bank) } },
+        { ph: 'EGRESS', it: 'When to leave', pm: 'Orbit until the message ends or the planned number of orbits is flown', pl: fmt(orbits, 1) + ' orbits (' + fmt(v.oLoit, 0) + ' min, ' + fmt(perOrbit, 1) + ' msgs per orbit)' + (multi ? ' at each target, then the next target' : '') },
+        { ph: 'EGRESS', it: 'Return', pm: 'RTB. Within 15 NM of the field: Before Landing Check per SOP. Further out: climb to a Safety Altitude for the terrain on the way home', pl: '—' }] };
     const rows = [], names = ['', '', '', '', '', '', '', ''];
     if (W.ok) for (let i = 0; i < 8; i++) { const q = W.prof[i * 45]; rows.push({ az: pad3(q.az), hdg: pad3(q.hdg), gs: fmt(q.gsKt, 0), bank: fmt(q.bank, 0) + '°', aft: sgn(q.aft, 0) + '°', _c: { bank: q.bank > SOP.bank[1] + 0.5 ? 'c-red' : (q.bank < 10 ? 'c-amber' : 'c-green') } }); }
     void names;
@@ -23323,7 +23333,7 @@ MODS.bcast = (function () {
       prof: prof ? prof.filter((_, i) => i % 5 === 0).map(q => ({ x: q.x, y: q.y, hdg: q.hdg, gsKt: q.gsKt, bank: q.bank })) : [], uncorr, wind: W.ok ? { bMin: W.bMin, bMax: W.bMax } : null };
     return {
       fc: F.fc(feats), name: 'Loudspeaker orbit', description: 'Loudspeaker orbit: r ' + Math.round(o.R) + ' m, ' + fmt(o.bank, 0) + '° bank, ' + v.oIas + ' KIAS, ' + v.oAgl + ' ft AGL, ' + fmt(o.covKm2, 1) + ' km² per orbit' + (multi ? ', ' + TS.length + ' targets.' : '.'),
-      kpis, msgs, tables: (seqTbl ? [seqTbl] : []).concat(rows.length ? [{ title: 'Wind-corrected orbit — round the lap (position of the aircraft from the target)', cols: [{ h: 'AZ FROM TGT', k: 'az' }, { h: 'HDG', k: 'hdg' }, { h: 'GS kt', k: 'gs' }, { h: 'BANK', k: 'bank' }, { h: 'TGT ABAFT BEAM', k: 'aft' }], rows }] : []),
+      kpis, msgs, tables: (seqTbl ? [seqTbl] : []).concat([ieTbl], rows.length ? [{ title: 'Wind-corrected orbit — round the lap (position of the aircraft from the target)', cols: [{ h: 'AZ FROM TGT', k: 'az' }, { h: 'HDG', k: 'hdg' }, { h: 'GS kt', k: 'gs' }, { h: 'BANK', k: 'bank' }, { h: 'TGT ABAFT BEAM', k: 'aft' }], rows }] : []),
       anim: { id: 'bcastO', params },
       legend: { items: [['#3dd6f5', 'Orbit track (corrected)'], ['#ff5d5d', 'Constant-bank lap'], ['#ffb020', fmt(o.covKm2, 1) + ' km² coverage']].concat(multi ? [['#9fb3c8', 'Transit between targets']] : []), wind: v.oWs > 0.5 ? { dir: v.oWd, spd: v.oWs } : undefined }
     };
