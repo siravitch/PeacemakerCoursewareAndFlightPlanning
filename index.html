@@ -23337,11 +23337,11 @@ MODS.bcast = (function () {
         return Math.abs(sw) >= 1 ? NaN : tas * Math.sqrt(1 - sw * sw) - v.oWs * Math.cos(rel);
       };
       const sq = seqLegs(TS, gsFor); feats.push(...sq.feats);
-      sqLegsFuel = sq.legs.map(L => ({ nm: C.m2nm(L.d), head: v.oWs > 0.5 ? v.oWs * Math.cos((v.oWd - L.brg) * C.D2R) : 0 }));
+      sqLegsFuel = sq.legs.map(L => ({ nm: C.m2nm(L.d), min: L.min, head: v.oWs > 0.5 ? v.oWs * Math.cos((v.oWd - L.brg) * C.D2R) : 0 }));
       const onTime = TS.length * v.oLoit + sq.min;
       seqTbl = seqTable(TS, sq, () => fmt(v.oLoit, 1) + ' min · ' + fmt(orbits, 1) + ' orbits · ' + fmt(orbits * perOrbit, 0) + ' msgs');
       msgs.unshift(MSG('i', TS.length + ' targets, flown in the order listed: ' + TS.map(tnm).join(' → ') + '. Each gets the same orbit (' + Math.round(o.R) + ' m, ' + fmt(o.bank, 0) + '° bank) for ' + fmt(v.oLoit, 0) + ' min; ' + fmt(sq.nm, 1) + ' NM of transit between them ≈ ' + C.fmtDuration(sq.min) + ' at ' + fmt(tas, 0) + ' kt TAS' + (v.oWs > 0.5 ? ' with the wind' : '') + ' — time on task ' + C.fmtDuration(onTime) + ', not counting take-off, climb, descent, the leg out and the leg home. The SOP gives no transit speed, so the orbit TAS is assumed.'));
-      sq.legs.forEach((L, i) => { if (!Number.isFinite(L.min)) msgs.push(MSG('e', 'Leg ' + tnm(TS[i], i) + ' → ' + tnm(TS[i + 1], i + 1) + ': the ' + v.oWs + ' kt crosswind is too strong to hold the track at ' + fmt(tas, 0) + ' kt TAS — time not computed.')); });
+      sq.legs.forEach((L, i) => { if (C.m2nm(L.d) > 150) msgs.push(MSG('w', 'Leg ' + tnm(TS[i], i) + ' → ' + tnm(TS[i + 1], i + 1) + ' is ' + fmt(C.m2nm(L.d), 0) + ' NM — check the coordinates of those two targets.')); if (!Number.isFinite(L.min)) msgs.push(MSG('e', 'Leg ' + tnm(TS[i], i) + ' → ' + tnm(TS[i + 1], i + 1) + ': the ' + v.oWs + ' kt crosswind is too strong to hold the track at ' + fmt(tas, 0) + ' kt TAS — time not computed.')); });
       for (let i = 0; i < TS.length; i++) for (let j = i + 1; j < TS.length; j++) {
         const d = C.haversine([TS[i].lat, TS[i].lon], [TS[j].lat, TS[j].lon]);
         if (d < 2 * o.R) msgs.push(MSG('w', tnm(TS[i], i) + ' and ' + tnm(TS[j], j) + ' are only ' + Math.round(d) + ' m apart — closer than two orbit radii (' + Math.round(2 * o.R) + ' m), so the two orbit tracks cross. One orbit centred between them covers both.'));
@@ -24418,7 +24418,8 @@ const SORTIEPLAN = (function () {
       { k: 'sRoundNm', l: 'Distance of one round', u: 'NM', v: 0, min: 0, max: 500, hint: '0 = length IP/entry → target/exit', show },
       { k: 'sRoundMin', l: 'Time of one round', u: 'min', v: 0, min: 0, max: 600, hint: '0 = distance ÷ speed in the task', show },
       { k: 'sRepo', l: 'Re-position between rounds', u: 'min', v: 3, min: 0, max: 120, show },
-      { k: 'sFf', l: 'Fuel flow in the task', u: 'kg/h', v: 0, min: 0, max: 3000, hint: '0 = the W&B fuel plan task flow', show }],
+      { k: 'sFf', l: 'Fuel flow in the task', u: 'kg/h', v: 0, min: 0, max: 3000, hint: '0 = the W&B fuel plan task flow', show },
+      { k: 'sFu', l: 'Show the fuel in', t: 'sel', v: 'kg', opts: [['kg', 'kg'], ['lb', 'lb'], ['gal', 'US gal (JP-4 6.5 lb/gal)'], ['wb', 'Same as the W&B tab']], hint: 'results only; the fuel-flow box above stays kg/h', show }],
       note: 'The tab above plans the task area only. Tick this to add the whole sortie: place the <b>take-off airfield</b> (+ points on the way) and the <b>landing airfield</b> (+ points on the way back) on the map. <b>Time</b> = distance ÷ ground speed (your TAS and the Navigation tab wind). <b>Fuel</b> comes from the Weight &amp; Balance <b>Fuel plan</b> (climb, NM per gallon, fuel flows from the T.O. charts at your loading): taxi, climb, cruise, every round, return, approach, reserve, BINGO and a JOKER per round.' });
     const orig = M.compute;
     M.compute = function (v) {
@@ -24431,9 +24432,14 @@ const SORTIEPLAN = (function () {
       const ar = (AREA[M.id] || (() => [null, null]))(M), entry = ar[0], exit = ar[1] || ar[0];
       if (!entry) { r.msgs.push(MSG('w', '<b>Full sortie:</b> place the task area on the map first (the points of this tab).')); return r; }
       if (!M.sout.pts.length || !M.sback.pts.length) { r.msgs.push(MSG('w', '<b>Full sortie:</b> place the take-off and the landing airfield on the map.')); return r; }
+      const FH = M.id === 'bcast' && M.fuelHand && M.fuelHand.n > 1 && M.fuelHand.legs.every(L => Number.isFinite(L.min)) ? M.fuelHand : null;   // several targets: one round (JOKER) per target
+      let fu = v.sFu || 'kg'; if (fu === 'wb') { try { fu = WBUI.S().units.fuel; } catch (e) { fu = 'kg'; } } if (fu !== 'lb' && fu !== 'gal') fu = 'kg';
+      const galOf = lb => { try { return WBUI.galOf(lb); } catch (e) { return lb / 6.5; } };
+      const fq = lb => (!fin(lb) ? '—' : fu === 'kg' ? String(Math.round(lb * LB2KG)) : fu === 'lb' ? String(Math.round(lb)) : String(Math.round(galOf(lb) * 10) / 10)), FUN = fu === 'gal' ? 'gal' : fu;
+      const lab = i => (FH ? 'Target ' + (i + 1) + ' · ' + FH.names[i] : 'Round ' + (i + 1));
       const nv = (Store.data.v && Store.data.v.nav) || {}, wd = num(nv.wd), ws = num(nv.ws), etd = v.sEtd;
       let WB = null; try { if (typeof WBUI !== 'undefined') { WB = WBUI.lastFuel(); if (!WB || !WB.P) WB = (WBUI.briefData() || {}).fuel || null; } } catch (e) { WB = null; }
-      const o = { out: ptsOf(M.sout), back: ptsOf(M.sback), entry, exit, tas: v.sTas, wd: fin(wd) ? wd : 0, ws: fin(ws) ? ws : 0, varE: num(nv.varE) || 0, etdMin: fin(etd) ? etd : 480, taskKt: v.sKt, rounds: v.sRounds, roundMin: v.sRoundMin, roundNm: v.sRoundNm, repoMin: v.sRepo, taskFfLb: v.sFf > 0 ? v.sFf * KG2LB : 0, fuelO: WB && WB.o && WB.P ? WB.o : null };
+      const o = { out: ptsOf(M.sout), back: ptsOf(M.sback), entry, exit, tas: v.sTas, wd: fin(wd) ? wd : 0, ws: fin(ws) ? ws : 0, varE: num(nv.varE) || 0, etdMin: fin(etd) ? etd : 480, taskKt: FH ? FH.tas : v.sKt, rounds: FH ? FH.n : v.sRounds, roundMin: FH ? FH.min : v.sRoundMin, roundNm: FH ? FH.min * FH.tas / 60 : v.sRoundNm, repoMin: FH ? FH.legs.reduce((q, L) => q + L.min, 0) / FH.legs.length : v.sRepo, taskFfLb: v.sFf > 0 ? v.sFf * KG2LB : 0, fuelO: WB && WB.o && WB.P ? WB.o : null };
       const S = plan(o);
       const outC = [].concat(M.sout.coords(), [entry]), backC = [].concat([exit], M.sback.coords());
       fc.features.push(F.line(outC, { name: 'Full sortie · out', stroke: '#3aa0ff', dash: '8 6', folder: 'Full sortie' }), F.line(backC, { name: 'Full sortie · back', stroke: '#a56bff', dash: '8 6', folder: 'Full sortie' }));
@@ -24444,16 +24450,18 @@ const SORTIEPLAN = (function () {
       const P = S.fuel, K = [];
       K.push({ k: 'Flight time', v: dur(S.totMin) }, { k: 'Take-off → landing', v: hm(o.etdMin) + ' → ' + hm(S.landing) }, { k: 'Distance flown', v: nm1(S.totNm), u: 'NM' }, { k: 'Rounds', v: String(S.rounds), u: S.rSrc === 'typed' ? 'of ' + Math.round(S.rMin) + ' min' : 'of ' + Math.round(S.rMin) + ' min · ' + nm1(S.rNm) + ' NM' });
       if (P) {
-        K.push({ k: 'Fuel for the flight', v: kg(P.tripNoAlt), u: 'kg' }, { k: 'Reserve', v: kg(P.res), u: 'kg' }, { k: 'Required', v: kg(P.required), u: 'kg' }, { k: 'On board', v: kg(P.onBoard), u: 'kg' },
-          { k: 'Margin', v: kg(P.margin), u: 'kg', cls: P.ok ? 'good' : 'bad' }, { k: 'BINGO', v: kg(P.bingo), u: 'kg' });
-        r.msgs.push(P.ok ? MSG('i', '<b>Full sortie:</b> fuel is enough — ' + kg(P.margin) + ' kg above the requirement (' + P.resTxt + ').') : MSG('e', '<b>Full sortie:</b> fuel is NOT enough — ' + kg(-P.margin) + ' kg short. Fewer rounds, a shorter route or more fuel (W&B tab).'));
+        K.push({ k: 'Fuel for the flight', v: fq(P.tripNoAlt), u: FUN }, { k: 'Reserve', v: fq(P.res), u: FUN }, { k: 'Required', v: fq(P.required), u: FUN }, { k: 'On board', v: fq(P.onBoard), u: FUN },
+          { k: 'Margin', v: fq(P.margin), u: FUN, cls: P.ok ? 'good' : 'bad' }, { k: 'BINGO', v: fq(P.bingo), u: FUN });
+        K.splice(K.length - 1, 0, ...(P.tasks || []).map((t, i) => ({ k: 'JOKER' + (P.tasks.length > 1 ? ' ' + (i + 1) : ''), v: fq(t.joker), u: FUN, cls: 'hi' })));
+        if (FH) r.msgs.push(MSG('i', '<b>Full sortie:</b> the ' + FH.n + ' targets are the ' + FH.n + ' rounds — JOKER 1 … ' + FH.n + ' and one BINGO. Each target gets ' + Math.round(FH.min) + ' min; the ' + (FH.n - 1) + ' transits are shared out equally (the total is exact). The Rounds / Time of one round / Re-position boxes are not used.'));
+        r.msgs.push(P.ok ? MSG('i', '<b>Full sortie:</b> fuel is enough — ' + fq(P.margin) + ' ' + FUN + ' above the requirement (' + P.resTxt + ').') : MSG('e', '<b>Full sortie:</b> fuel is NOT enough — ' + fq(-P.margin) + ' ' + FUN + ' short. Fewer rounds, a shorter route or more fuel (W&B tab).'));
       }
       r.kpis = K.concat(r.kpis);
-      r.tables.unshift({ title: 'Full sortie · take-off to landing' + (P ? '' : ' (times only)'), cols: [{ h: 'SEGMENT', k: 'n' }, { h: 'NM', k: 'nm' }, { h: 'TIME', k: 't' }, { h: 'AT', k: 'at' }].concat(P ? [{ h: 'FUEL kg', k: 'f' }, { h: 'LEFT kg', k: 'l' }] : []),
-        rows: S.rows.map(q => ({ n: q.n, nm: fin(q.nm) ? nm1(q.nm) : '', t: fin(q.min) ? dur(q.min) : '', at: q.at || '', f: fin(q.fuel) ? kg(q.fuel) : '', l: fin(q.left) ? kg(q.left) : '', _c: q.k === 'task' ? { n: 'c-cyan' } : null })),
-        foot: { n: 'TOTAL', nm: nm1(S.totNm), t: dur(S.totMin), at: hm(S.landing), f: P ? kg(P.tripNoAlt) : '', l: P ? kg(P.onBoard - P.tripNoAlt) : '' } });
-      if (P && P.tasks && P.tasks.length) r.tables.splice(1, 0, { title: 'Full sortie · fuel at each round (BINGO / JOKER)', cols: [{ h: 'ROUND', k: 'n' }, { h: 'FUEL ON ARRIVAL kg', k: 'a' }, { h: 'JOKER kg', k: 'j' }, { h: 'BINGO kg', k: 'b' }, { h: 'MIN TO JOKER', k: 'tj' }],
-        rows: P.tasks.map((t, i) => ({ n: 'Round ' + (i + 1), a: kg(t.arrive), j: kg(t.joker), b: kg(t.bingo), tj: fin(t.tJoker) ? String(Math.round(t.tJoker)) : '—', _c: { a: t.arrive >= t.joker ? 'c-green' : 'c-red' } })) });
+      r.tables.unshift({ title: 'Full sortie · take-off to landing' + (P ? '' : ' (times only)'), cols: [{ h: 'SEGMENT', k: 'n' }, { h: 'NM', k: 'nm' }, { h: 'TIME', k: 't' }, { h: 'AT', k: 'at' }].concat(P ? [{ h: 'FUEL ' + FUN, k: 'f' }, { h: 'LEFT ' + FUN, k: 'l' }] : []),
+        rows: S.rows.map(q => ({ n: FH ? q.n.replace(/^Round (\d+) of \d+/, (m, d) => lab(d - 1)) : q.n, nm: fin(q.nm) ? nm1(q.nm) : '', t: fin(q.min) ? dur(q.min) : '', at: q.at || '', f: fin(q.fuel) ? fq(q.fuel) : '', l: fin(q.left) ? fq(q.left) : '', _c: q.k === 'task' ? { n: 'c-cyan' } : null })),
+        foot: { n: 'TOTAL', nm: nm1(S.totNm), t: dur(S.totMin), at: hm(S.landing), f: P ? fq(P.tripNoAlt) : '', l: P ? fq(P.onBoard - P.tripNoAlt) : '' } });
+      if (P && P.tasks && P.tasks.length) r.tables.splice(1, 0, { title: 'Full sortie · fuel at each ' + (FH ? 'target' : 'round') + ' (BINGO / JOKER)', cols: [{ h: FH ? 'TARGET' : 'ROUND', k: 'n' }, { h: 'FUEL ON ARRIVAL ' + FUN, k: 'a' }, { h: 'JOKER ' + FUN, k: 'j' }, { h: 'BINGO ' + FUN, k: 'b' }, { h: 'MIN TO JOKER', k: 'tj' }],
+        rows: P.tasks.map((t, i) => ({ n: lab(i), a: fq(t.arrive), j: fq(t.joker), b: fq(t.bingo), tj: fin(t.tJoker) ? String(Math.round(t.tJoker)) : '—', _c: { a: t.arrive >= t.joker ? 'c-green' : 'c-red' } })) });
       M.sortie = S; return r;
     };
   }
