@@ -23226,6 +23226,7 @@ MODS.bcast = (function () {
   /* ---- SOP orbit mission ------------------------------------------------------------------- */
   function orbit(v) {
     const TS = M.target.pts, T = TS[0];
+    M.fuelHand = null;                                       // what the Fuel · BINGO · JOKER tab can take: set again below when the orbit plan is valid
     const base = { iasKt: v.oIas, aglFt: v.oAgl, elevFt: v.oElevT, drive: v.oDrv, bankDeg: v.oBank, rM: v.oR, wd: v.oWd, ws: v.oWs, side: v.oSide, covKm2: v.oCov };
     const o = C.bcastOrbit(base), msgs = [], feats = [], blank = { ok: false, reason: '' };
     if (!T) return { fc: EMPTY_FC(), empty: 'Place the <b>target</b> on the map.', anim: { id: 'bcastO', params: blank } };
@@ -23290,7 +23291,7 @@ MODS.bcast = (function () {
       feats.push(F.pt(Tq, { name: multi ? tnm(Tk, ti) : 'Target', description: Tk.lat.toFixed(5) + ', ' + Tk.lon.toFixed(5), folder: 'Coverage', stroke: '#ff5d5d', noMap: true }));
     });
     /* ---- several targets: transit legs (orbit speed, wind triangle), overlap checks, totals */
-    let seqTbl = null;
+    let seqTbl = null, sqLegsFuel = [];
     if (multi) {
       const tas = o.tasKt, gsFor = brg => {
         if (!(v.oWs > 0.5)) return tas;
@@ -23298,6 +23299,7 @@ MODS.bcast = (function () {
         return Math.abs(sw) >= 1 ? NaN : tas * Math.sqrt(1 - sw * sw) - v.oWs * Math.cos(rel);
       };
       const sq = seqLegs(TS, gsFor); feats.push(...sq.feats);
+      sqLegsFuel = sq.legs.map(L => ({ nm: C.m2nm(L.d), head: v.oWs > 0.5 ? v.oWs * Math.cos((v.oWd - L.brg) * C.D2R) : 0 }));
       const onTime = TS.length * v.oLoit + sq.min;
       seqTbl = seqTable(TS, sq, () => fmt(v.oLoit, 1) + ' min · ' + fmt(orbits, 1) + ' orbits · ' + fmt(orbits * perOrbit, 0) + ' msgs');
       msgs.unshift(MSG('i', TS.length + ' targets, flown in the order listed: ' + TS.map(tnm).join(' → ') + '. Each gets the same orbit (' + Math.round(o.R) + ' m, ' + fmt(o.bank, 0) + '° bank) for ' + fmt(v.oLoit, 0) + ' min; ' + fmt(sq.nm, 1) + ' NM of transit between them ≈ ' + C.fmtDuration(sq.min) + ' at ' + fmt(tas, 0) + ' kt TAS' + (v.oWs > 0.5 ? ' with the wind' : '') + ' — time on task ' + C.fmtDuration(onTime) + ', not counting take-off, climb, descent, the leg out and the leg home. The SOP gives no transit speed, so the orbit TAS is assumed.'));
@@ -23309,6 +23311,7 @@ MODS.bcast = (function () {
       }
       kpis_extra = [{ k: 'Targets', v: TS.length, cls: 'hi' }, { k: 'Coverage, all targets', v: fmt(TS.length * o.covKm2, 1), u: 'km²' }, { k: 'Transit between targets', v: fmt(sq.nm, 1), u: 'NM' }, { k: 'Transit time', v: C.fmtDuration(sq.min) }, { k: 'Time on task', v: C.fmtDuration(onTime), cls: 'good' }];
     }
+    if (W.ok) M.fuelHand = { n: TS.length, names: TS.map(tnm), min: v.oLoit, altMsl: v.oAgl + (v.oElevT || 0), tas: o.tasKt, legs: seqTbl ? sqLegsFuel : [] };
     /* ---- Ingress / Egress: Phase Manual ch. 9 (LOUD SPEAKER, SOP 6–7) beside this plan */
     const inB = (x, r) => x >= r[0] && x <= r[1] ? 'c-green' : 'c-amber';
     const ieTbl = { title: 'Ingress / Egress — Phase Manual ch. 9 (SOP 5–7, p. 233–241) vs this plan', cols: [{ h: 'PHASE', k: 'ph' }, { h: 'ITEM', k: 'it' }, { h: 'PHASE MANUAL', k: 'pm' }, { h: 'THIS PLAN', k: 'pl' }],
@@ -23340,6 +23343,7 @@ MODS.bcast = (function () {
   }
 
   const cone = function (v) {
+    M.fuelHand = null;
     const altM = C.ft2m(v.alt), gsMps = C.kt2ms(v.gs), route = v.mode === 'r';
     const offsetM = route ? 0 : v.offset;
     const bc = C.broadcastCone({ altM, slantM: v.slant, gsMps, offsetM, sound: v.sound, msgSec: v.msg, wpm: v.wpm });
@@ -30126,6 +30130,18 @@ const WBUI = (function () {
     const fb = R.fpFuelBoxes = [];
     const rl = (obj, key, label, x, path) => { path = path || (obj === f ? key : (obj === f.climb ? 'climb.' : obj === f.rclimb ? 'rclimb.' : obj === f.out ? 'out.' : obj === f.task ? 'task.' : obj === f.back ? 'back.' : obj === f.appr ? 'appr.' : obj === f.alt ? 'alt.' : '') + key); const i = rq(obj, key, label, Object.assign({ onuser: () => ownSet(path) }, x)); fb.push({ i, path }); return i; };   // a Fuel-tab box the charts / the Flight plan fill: typing in it makes that one box the user's      // a Fuel-tab box the Flight plan fills (altitude, climb)
     const taskBox = h('div'); let tRef = null;
+    /* Aerial Broadcasting (loudspeaker orbit) → tasks: one task per target, in the order listed. Copies only what the planner knows: time over the target, the transit leg (NM, head-wind component) and the flying altitude; TAS, NM per gallon and fuel flow stay the T.O.-chart values (or yours). */
+    function takeBcast() {
+      const note = txt => { const n = document.getElementById('wbx-task-bcnote'); if (n) n.textContent = ' ' + txt; };
+      let H = null; try { if (typeof MODS !== 'undefined' && MODS.bcast) H = MODS.bcast.fuelHand || null; } catch (e) { H = null; }
+      if (!H) { note('No Broadcasting orbit plan to take: open the Broadcasting tab, choose the loudspeaker orbit mode and place the target(s).'); return; }
+      const r1 = x => Math.round(x * 10) / 10, alt = Math.round(H.altMsl);
+      S.fp.own = S.fp.own || {}; Object.keys(S.fp.own).forEach(k => { if (k.indexOf('tasks.') === 0) delete S.fp.own[k]; });
+      f.task.min = r1(H.min); f.task.ft = alt; ownSet('task.ft');
+      f.tasks = H.legs.map((L, i) => { ownSet('tasks.' + i + '.ft'); return { min: r1(H.min), ff: '', nm: r1(L.nm), nmGal: '', kt: '', w: r1(L.head), ft: alt }; });
+      renderTasks(); refreshInputs(); changed();
+      note(H.n + ' target' + (H.n > 1 ? 's' : '') + ' (' + H.names.join(' → ') + ') → task 1' + (H.n > 1 ? '–' + H.n : '') + ': ' + r1(H.min) + ' min over each, altitude ' + alt + ' ft MSL' + (H.n > 1 ? ', transits ' + H.legs.map(L => r1(L.nm) + ' NM').join(' / ') : '') + '. TAS, NM per gallon and fuel flow were NOT taken (the planner has no fuel data): they stay as they were, are filled by the T.O. charts when that link has the loading and the cruise altitude, otherwise type them — for the orbit read the flow at 60–100 kt and 90–92 % RPM.');
+    }
     function renderTasks() {                                // tasks 2, 3 … : the transit from the previous task area, then the time and fuel flow in the new area
       tRef = f.tasks = f.tasks || []; const kids = [];
       f.tasks.forEach((t, i) => kids.push(
@@ -30136,6 +30152,7 @@ const WBUI = (function () {
         h('div', { class: 'wbx-r wbx-r3' }, h('span', { class: 'wbx-n' }, 'In the task area ' + (i + 2)), rq(t, 'min', 'Task ' + (i + 2) + ' time'), rl(t, 'ff', 'Task ' + (i + 2) + ' fuel flow (gal/h)', { u: 'ff' }, 'tasks.' + i + '.ff'),
           h('button', { type: 'button', class: 'btn wbx-mini', 'aria-label': 'Remove task ' + (i + 2), onclick: () => { f.tasks.splice(i, 1); Object.keys(S.fp.own || {}).forEach(p => { if (p.indexOf('tasks.') === 0) delete S.fp.own[p]; }); renderTasks(); changed(); } }, 'Remove')),
         h('div', { class: 'wbx-r wbx-r2' }, h('span', { class: 'wbx-n' }, 'Altitude in the task area ' + (i + 2)), rl(t, 'ft', 'Task ' + (i + 2) + ' altitude ft', null, 'tasks.' + i + '.ft'), h('span', { class: 'wbx-fix' }, 'ft'))));
+      kids.push(h('div', { class: 'wbx-r wbx-sub' }, h('button', { type: 'button', class: 'btn wbx-mini', id: 'wbx-task-bcast', onclick: takeBcast }, 'Take the tasks from the Broadcasting plan'), h('span', { class: 'wbx-note', id: 'wbx-task-bcnote' }, ' ')));
       kids.push(h('div', { class: 'wbx-r wbx-sub' }, h('button', { type: 'button', class: 'btn wbx-mini', id: 'wbx-task-add', onclick: () => { f.tasks.push({ min: '', ff: '', nm: '', nmGal: '', kt: '', w: '', ft: '' }); renderTasks(); changed(); } }, '+ Add task (JOKER ' + (f.tasks.length + 2) + ')')));
       taskBox.replaceChildren(...kids);
     }
