@@ -31654,6 +31654,62 @@ const BRIEF_SLIDES = function (C) {
   const awTitle = s => String(s || '').replace(/OPEARTION/g, 'OPERATION').split(/(\s+)/).map((w, k) => w.replace(/[A-Za-z]+/g, (x, off) => { const u = x.toUpperCase(); if (u === 'AIDS') return 'AIDs'; if (AW_ACR.test(u)) return u; if (AW_SM.test(x.toLowerCase()) && !(k === 0 && off === 0)) return x.toLowerCase(); return x.charAt(0).toUpperCase() + x.slice(1).toLowerCase(); })).join('');
   const AW_TAG = [[/^CONTACT POINT/, '(CP_A)'], [/^INITIAL POINT/, '(IP_A)'], [/^TARGETS? AREA/, '(TGT_A)']];
   const subs = s => { const out = []; String(s == null ? '' : s).split(/_([A-Za-z0-9\/]+)/).forEach((t, k) => out.push(k % 2 ? E('', 'sub', t) : t)); return out; };   // IP_A → IP with a subscript A
+  /* ---- Ingress / Egress values taken from the AU-23A Phase Manual (consolidated edition, Nov 2026) ----
+     Only what the manual states is filled in; a field the manual is silent on stays empty. as = airspeed, alt = altitude, trk = track / turn / pattern, rep = mission reporting, ctc / bef = range entry items.
+     Applied to a freshly built mission, once to an existing mission's still-empty values, and on demand with the “ใส่ค่าตาม Phase Manual” button. */
+  const AW_PM = [
+    [/^PHOTO/, 'บทที่ 6 PHOTO RECONNAISSANCE ส่วนที่ 2 SOP ข้อ 3.2 / 3.6 (หน้า 183–212)', {
+      ing: { as: '100 kt GS (185 km/h) เข้าหาเป้าหมาย', alt: 'ตามโปรไฟล์แนวบิน (GSD / Threat / Terrain / สภาพอากาศ)',
+        trk: 'IP ห่างเป้าหมายไม่ต่ำกว่า 3 NM (5 km)\nเข้าหาเป้าหมาย: (1) ด้วยสายตา (2) Radial-DME แบบ Fix to Fix (3) พิกัด MGRS ป้อน Waypoint GPS-296 / IFD440\nก่อนหัวแนว 1 km นบ. แจ้งระยะและสั่งเปิดกล้อง · เข้าแนวสั่ง "เริ่มถ่าย"\nลมข้าง: แก้ลมด้วย Rudder รักษา Track จาก GPS-296' },
+      egr: { trk: 'พ้นแนว สั่ง "หมดแนว หยุดถ่าย"\nเปลี่ยนแนว: ฉีกออกจากแนวบิน 30° ทางตรงข้ามกับแนวถัดไป เมื่อได้ Cross Track / Distance Next ตามแผน จึงเลี้ยว Intercept เข้าแนวถัดไป\nจบภารกิจ: จนท.ถ่ายภาพตรวจภาพและปิดกล้องก่อน บ. เข้า Traffic Pattern',
+        rep: 'จนท.ถ่ายภาพส่งข้อมูลให้ส่วนที่เกี่ยวข้องตรวจสอบและประมวลผล' } }],
+    [/^FLIR/, 'บทที่ 6 PHOTO RECONNAISSANCE ส่วนที่ 1 FLIR Operation ข้อ 1.3 / 5 (หน้า 183–212)', {
+      ing: { as: '90–100 KIAS (VMC)', alt: 'As required (ฐานเมฆ / Terrain / Threat) · ละภารกิจเมื่อฐานเมฆบริเวณเป้าหมายต่ำกว่า 2,000 ft',
+        trk: 'IP ห่างเป้าหมาย 8 NM (บินวนรอได้เพื่อเข้าตามเวลา) · ลดความเร็ว / ทำ Configuration ก่อน IP\nนบ. "Over IP FLIR Ready" — FLIR "FLIR Ready" · แจ้งระยะถึงเป้าตั้งแต่ 8 NM ถึง 2 NM\nเข้าหาเป้า: ด้วยสายตา / Radial-DME / MGRS · Detect → Recognize → Identify / Verify → Tracking',
+        ctc: 'ติดต่อหน่วยควบคุมการปฏิบัติทางอากาศยุทธวิธีด้วยความถี่ยุทธวิธี และบินตามคำแนะนำ', bef: 'FLIR Operator ตรวจและปรับ Focus กล้อง ณ ความสูงปฏิบัติการ' },
+      egr: { trk: 'ออกจากเป้าหมายไปเป้าอื่นหรือกลับสนามบินตามที่วางแผนไว้ (Mission Planning ข้อ 1.3)\nเข้าเมฆ: FLIR Operator ปรับกล้องมาทิศ 12 นาฬิกา · ออกจากเมฆแล้วค้นหาเป้าต่อ' } }],
+    [/^FLARE LUU/, 'บทที่ 5 NIGHT FLYING ข้อ 4 Air-work / 5 Traffic Pattern (หน้า 177–182)', {
+      ing: { trk: 'เลี้ยวออกจากวงจรเมื่อผ่าน 500 ft แล้วใช้ GPS (IFD-440 สำรอง MAP-296) บินเข้าจุด · Look around ประกอบ ระวังแสงไฟพื้น / แสงดาวทำให้เกิด Spatial Disorientation\nพื้นที่ทิ้งพลุส่องสว่าง: เกาะเหลื่อม MGRS 47PNP 906000 (11°45.519\'N 99°49.891\'E)' },
+      egr: { trk: 'ลงสนามครั้งแรกด้วย Straight-In Landing' } }],
+    [/^LOUD SPEAKER/, 'บทที่ 9 LOUD SPEAKER ส่วนที่ 1 ข้อ 2 / ส่วนที่ 2 SOP ข้อ 5–7 (หน้า 233–241)', {
+      ing: { as: '60–100 KIAS', alt: 'วางระดับ 1,000 ft (เป้าใกล้สนามบิน) หรือ Safety Altitude (เป้าไกล) · ลดลงมา 700 ft AGL ก่อนถึงเป้าหมาย (ใช้ 700–1,000 ft AGL)',
+        trk: 'ถึงเป้าหมาย ลด Power ปรับรอบ 90–92 % เพื่อลดเสียงเครื่องยนต์\nบินวนซ้ายรอบเป้า มุมเอียงปีก 20–30° ตามขนาดเป้า (100 ft ต่อ 1° bank) ให้ลำโพงชี้เป้าตลอด\nพิจารณาทิศทางลมและพื้นที่เป้าหมาย' },
+      egr: { alt: 'เป้าไกลสนามบิน: ไต่หาความสูงปลอดภัยตามภูมิประเทศเส้นทางกลับ',
+        trk: 'บินวนจนข้อความหมดหรือครบรอบที่วางแผน แล้วบินกลับสนามบิน\nห่างสนามไม่เกิน 15 NM ทำ Before Landing Check ตาม SOP ได้เลย' } }],
+    [/^COLORED SMOKE/, 'บทที่ 12 SMOKE ข้อ 4.2 (หน้า 251–255)', {
+      ing: { trk: 'CP ห่างจาก IP 3–5 NM (ติดต่อเข้าพื้นที่) · IP ห่างเป้า 3–5 NM (จัดตัวและเตรียมพร้อม)\nก่อนเข้าต่อ Initial: หน.หมู่สั่ง "MOSQUITO BLUE COMBAT POWER landing light on down" ลูกหมู่ ACK "TWO / THREE / FOUR" แล้วทำ Procedure COMBAT POWER\nคำนวณเวลาจุดควัน: ขาว → แดง → น้ำเงิน (เวลาก่อตัวถาม ฝสพ.)' } }],
+    [/^TOWING/, 'บทที่ 10 TOWERING ข้อ 4.3 (หน้า 242–247)', {
+      ing: { as: '70–90 kt ตั้งแต่วิ่งขึ้นจนวางระดับ (วางระดับ ปรับรอบ 96 %)', alt: 'บินผ่านพิธี 300–500 ft AGL (พิจารณาสิ่งกีดขวางในบริเวณพิธี)' },
+      egr: { as: '70–90 kt', alt: '100–200 ft (ปลดแผ่นผ้า)',
+        trk: 'ปลดแผ่นผ้าในที่โล่งข้างทางวิ่ง: จนท.บนอากาศยานลงสลักปลดจาก BOMB RAC MA4B เมื่อ นบ. สั่ง\nหลังปลด เพิ่มกำลัง ย. ไต่เข้าวงจรและลงสนามตามปกติ\nฉุกเฉิน: ปลดในพื้นที่ปลอดภัย ปลดไม่ออกให้ตัดเชือกด้วยมีด' } }],
+    [/^LEAFLET/, 'บทที่ 7 LEAFLET DROPS ข้อ 2.2–2.3 / Checklist (หน้า 213–224)', {
+      ing: { as: '70–90 kt (Combat Power · Aux Pump ON · Engine Speed HI)', alt: 'แม่นยำ 15–50 ft AGL · กระจายกว้าง 1,500–3,000 ft AGL · ฝูง 501 แนะนำ 300–400 ft AGL',
+        trk: 'IP to Drop Zone: Over IP → Profile (Radial/DME, airspeed, wind, track, After drop L/R turn HDG) → Bundle / Hopper set → Contact Drop Zone (รายงาน Over IP, ขอสภาพอากาศ, QNH)\nPush: Sliding door cleared → open · 1 minute → 10 sec count down → Drop now\nรูปแบบ: Single cluster (ปล่อยตามลม) · Distributed cluster (บินขนานเป้า ทวนลม) · Hopper release' },
+      egr: { trk: 'Post drop: Drop complete → Door closed → Post drop checks completed\nRTB หรือเลี้ยวซ้าย / ขวา HDG ตามที่บรีฟ' } }],
+    [/^HYGRO/, 'บทที่ 14 HYGROSCOPIC FLARE ข้อ 6.4 (หน้า 259–264)', {
+      ing: { as: '90–100 KIAS (Power ≈ 30–35 PSI)', alt: 'ประมาณ 500 ft ใต้ฐานเมฆ (พิจารณาจากสภาพเมฆและภูมิประเทศ เน้นความปลอดภัย)',
+        trk: 'Flight Commander รับพิกัด ความสูง ปริมาณ และรูปแบบการใช้พลุจากนักวิชาการฝนหลวง แล้วตัดสินใจเข้าเป้า\nวงจรบิน: ใต้ฐานเมฆรูปเลขแปด · บินเป็นแนว · หรือบินตามไหล่เมฆ' },
+      egr: { trk: 'ใช้พลุกับเป้าครบแล้ว บินออกจากเป้าเพื่อสังเกตการณ์ด้วยสายตา บันทึกภาพนิ่ง / เคลื่อนไหว\nรอคำสั่งนักวิชาการ: เข้าเป้าต่อหรือเสร็จภารกิจ\nก่อนลงสนาม: Master sw. OFF · Hygro sw. SAFE · Fire sw. OFF',
+        rep: 'นบ.ที่ 2 บันทึกเวลา พิกัด GPS และข้อมูลลงแบบฟอร์มบันทึกผลการปฏิบัติ (ผนวก ก.)' } }],
+    [/^RAIN MAKING/, 'บทที่ 13 RAIN MAKING ข้อ 5.2–5.3 (หน้า 256–258)', {
+      ing: { as: '100 KIAS (pattern แบบ Route)', alt: 'ตาม Minimum Safe Altitude ของพื้นที่',
+        trk: 'วิ่งขึ้นแบบหมู่ interval 8 sec · กำหนด IP ก่อนถึงเป้าตามความเหมาะสม\nผ่าน IP หน.หมู่สั่ง "Mos… make separation for operation": ลูกหมู่อยู่เหนือลม หน.หมู่อยู่ใต้ลม\nถึงเป้า หน.หมู่แจ้ง ATC "Mos… over target start mission fly HDG…" แล้วเลี้ยวถือ HDG ปฏิบัติการ · คืนตรงสั่ง "Release Now"' },
+      egr: { trk: 'แต่ละลำโปรยเสร็จ call "Mos… (เลข) Complete" จนครบ แล้ว หน.หมู่สั่ง "Mos.. go fingertip" โคลงปีกรวมหมู่กลับสนาม\nลงสนาม: Straight-In (join 5 NM final · BLC ที่ 5 NM: Flaps 74 %, 70 KIAS, VVI 700 fpm · make separation ที่ 3 NM) หรือ Normal Pattern (join Downwind)\nหลังภารกิจ: ทำความสะอาดล้อหาง · ตรวจ static port' } }],
+    [/^AIR DELIVERY/, 'บทที่ 8 LCLA ข้อ 2.3 / Checklist (หน้า 225–232)', {
+      ing: { as: '90 kt (Combat Power · Aux Pump ON · Engine Speed HI ที่ 3 นาที)',
+        trk: 'Pattern ทิ้ง: 5 min → 3 min → 1 min → 10 sec to drop (กำหนดจุดเข้าเป็น CP หรือ IP ได้)\n5 min: Drop chart review · Static line · Cargo · Restraint harness · Contact Drop Zone (Authenticate, รายงานอีก 5 นาที, ขอสภาพอากาศ / QNH)\n3 min: Slow down check · Sliding door open · 1 min: Vertical restraint removed, Bundle in position · 10 sec: count down → Drop now' },
+      egr: { trk: 'Post drop: Drop complete → Static line retrieved → Door closed → Post drop checks completed\nAfter drop L / R turn HDG ตามที่บรีฟ' } }]
+  ];
+  const AW_PMK = { as: /^Airspeed/i, alt: /^Altitude/i, trk: /^Track/i, rep: /^Mission Reporting/i, ctc: /^Range Contact/i, bef: /^Before Entry/i };
+  const awPm = i => { const n = (D.missions[i] && D.missions[i].name) || ''; return AW_PM.find(q => q[0].test(n)) || null; };
+  function awSeed(i, A, force, pid) {                              // fill Ingress / Egress items from the manual (force = overwrite, pid = one page only); returns how many were filled
+    const sd = awPm(i); if (!sd) return 0; let n = 0;
+    A.pages.forEach(pg => {
+      const k = awKind(pg); if ((k !== 'ing' && k !== 'egr') || (pid && pg.id !== pid) || !sd[2][k]) return;
+      pg.b.forEach(b => b.items.forEach(it => { const key = Object.keys(AW_PMK).find(q => AW_PMK[q].test(it.t)); if (key && sd[2][k][key] && (force || !it.v)) { it.v = sd[2][k][key]; n++; } }));
+    });
+    return n;
+  }
   function awBuild(i) {                                            // the default pages of a mission, from the guide's outline
     const its = D.missions[i].items || [], pages = []; let h1 = '', h2 = '', s1 = '', cur = null, blk = null, seq = 0;
     const flush = () => { if (cur) pages.push(cur); cur = null; blk = null; };
@@ -31672,10 +31728,11 @@ const BRIEF_SLIDES = function (C) {
     // a childless block shares a page only with other childless blocks: split pages where items were added after the merge
     const out = []; pages.forEach(pg => { let g = null; pg.b.forEach(b => { if (g && !(g.b[0].items.length === 0 && b.items.length === 0)) g = null; if (!g) { g = { id: '', h: pg.h.slice(), b: [] }; out.push(g); } g.b.push(b); }); });
     out.forEach(pg => { pg.id = 'p' + (++seq); });
-    return { v: 2, seq, pages: out };
+    const A = { v: 2, seq, pages: out, pm: 1 }; awSeed(i, A, true);
+    return A;
   }
   const awNo = i => (S.awStyle === 'short' ? '8.' + (tsets().indexOf(i) + 2) : '18.1');   // standard deck: 18. MISSION PROFILE › 18.1 AIRWORKS · Short Briefing numbering: 8. AIRWORK › 8.2 MISSION PROFILE
-  const awOf = i => { const A = S.aw[i] || (S.aw[i] = awBuild(i)); if (!A.v) { A.v = 2; A.pages.forEach(pg => { pg.h = pg.h.map(t => String(t).replace(/^8\.\d+\./, '')); }); } return A; };
+  const awOf = i => { const A = S.aw[i] || (S.aw[i] = awBuild(i)); if (!A.v) { A.v = 2; A.pages.forEach(pg => { pg.h = pg.h.map(t => String(t).replace(/^8\.\d+\./, '')); }); } if (!A.pm) { A.pm = 1; awSeed(i, A, false); } return A; };
   const awHead = (i, t) => (/^\d/.test(t) ? awNo(i) + '.' + t : t);
   const awPage = (i, pid) => awOf(i).pages.find(q => q.id === pid);
   const awName = pg => { const b = pg.b[0]; return (b ? (b.n + ' ' + b.t + (b.tag ? ' ' + b.tag : '') + (!b.tag && /^Target Procedure|^Ingress|^Egress/i.test(b.t) && pg.tg ? ' (TGT_' + pg.tg + ')' : '')) : (pg.h[pg.h.length - 1] || '')).slice(0, 52); };
@@ -31715,7 +31772,7 @@ const BRIEF_SLIDES = function (C) {
       c.b.forEach(x => { x.na = 0; x.items.forEach(it => { it.v = ''; }); });
       if (k === 'ip') b.tag = '(IP_' + L + ')'; else if (k === 'ta') b.tag = '(TGT_' + L + ')'; else if (k === 'tp') b.tag = '(TGT_' + L + ')';
       else if (k === 'ing') b.sub = '(Over IP_' + L + ' Direct TGT_' + L + ')'; else if (k === 'egr') b.sub = '(Over TGT_' + L + ' Direct next IP_' + M + ')';
-      A.pages.splice(idx + 1, 0, c); made++; first = first || c.id;
+      A.pages.splice(idx + 1, 0, c); made++; first = first || c.id; if (k === 'ing' || k === 'egr') awSeed(i, A, true, c.id);
     });
     const tt = A.pages.find(q => q.b[0] && /Time Over Targets/i.test(q.b[0].t)); if (tt) { const it = tt.b[0].items; it.push({ n: (it.length + 1) + ')', t: 'TGT_' + L + ' ใช้เวลาทั้งหมดประมาณ … นาที', v: '', i: 0, tg: L }); }
     if (!made && !tt) return null;
@@ -31736,6 +31793,9 @@ const BRIEF_SLIDES = function (C) {
     p.append(E('brs-awe', 'div', [E('brs-fine', 'p', 'จำนวนเป้าหมายของภารกิจนี้: ' + nT + ' (' + awTgts(nT) + ') — ปุ่มเพิ่มจะสร้างชุดหน้า IP / Ingress / Target / Egress / Target Area ของเป้าหมายถัดไป (ว่างไว้ให้กรอก) และเพิ่มบรรทัดเวลาเหนือเป้าหมาย'),
       E('brs-row', 'div', [h('button', { type: 'button', class: 'btn sm', onclick: () => { const id = awAddTarget(i); if (!id) { alert('ภารกิจนี้ไม่มีหน้า IP / Target ให้ทำสำเนา — ใช้ปุ่ม “ทำสำเนาหน้านี้” แทน'); return; } save(); rd(true, Math.max(0, deck().findIndex(q => q.id === 'aw' + i + '_' + id))); } }, '＋ เพิ่มเป้าหมาย (TGT_' + awLet(nT + 1) + ')'),
         h('button', { type: 'button', class: 'btn sm ghost', disabled: nT < 2 ? true : null, onclick: () => { if (confirm('ลบเป้าหมาย TGT_' + awLet(nT) + ' และหน้าที่สร้างให้ (ข้อความที่กรอกในหน้านั้นจะหาย) ?')) { Object.keys(S.img).forEach(k => { const m = /^aw(\d+)_(.+)$/.exec(k); if (m && +m[1] === i && !awPage(i, m[2])) return; }); awDelTarget(i); Object.keys(S.img).forEach(k => { const m = /^aw(\d+)_(.+)$/.exec(k); if (m && +m[1] === i && !awPage(i, m[2])) delete S.img[k]; }); save(); rd(true, Math.max(0, deck().findIndex(q => q.id.indexOf('aw' + i + '_') === 0))); } } }, '− ลบเป้าหมายล่าสุด')])]));
+    const sdm = awPm(i), kd = awKind(P);
+    if (sdm && sdm[2][kd]) p.append(E('brs-awe', 'div', [E('brs-fine', 'p', 'ค่าตั้งต้นของหน้านี้อ้างอิง AU-23A Phase Manual ' + sdm[1] + ' — ช่องที่คู่มือไม่ได้กำหนดจะเว้นว่างไว้ให้กรอกเอง'),
+      E('brs-row', 'div', [h('button', { type: 'button', class: 'btn sm', onclick: () => { if (confirm('เขียนทับช่อง Airspeed / Altitude / Track ฯลฯ ของหน้านี้ด้วยค่าจาก Phase Manual ?')) { awSeed(i, A, true, pid); save(); rd(true); } } }, 'ใส่ค่าตาม Phase Manual (เขียนทับหน้านี้)')])]));
     P.h.forEach((t, k) => p.append(field('หัวข้อบรรทัดที่ ' + (k + 1) + ' (เลขนำหน้าเติมให้เอง)', inp(t, v => { P.h[k] = v; }, '', rd))));
     P.b.forEach((b, bi) => {
       const box = E('brs-awe', 'div');
