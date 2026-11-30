@@ -10552,16 +10552,17 @@ const FIG41 = (function () {
     const bingo = back_leg + res;
     // fuel state through the flight (after each segment)
     let f = onBoard; const line = seg.map(q => { f -= q.fuel; return { k: q.k, n: q.n, fuel: q.fuel, min: q.min, after: f }; });
-    // one JOKER per task: BINGO + the fuel of the later transits and tasks + the margin; the last JOKER is BINGO + the margin
+    // one JOKER per task = the fuel that must be LEFT at the end of that task by the plan: the fuel on board minus every segment up to and including it (the unit fills the tanks full, so this is what keeps the sortie from burning more than planned).
+    // cont = BINGO + the fuel of the later transits and tasks: the least that can still finish the plan (JOKER − cont = the margin, the same for every task)
     const ix = []; line.forEach((q, i) => { if (q.k === 'task') ix.push(i); });
     const tasks = ix.map((i, n) => {
       const ffn = n === 0 ? (o.task.ff || 0) : (extras[n - 1].ff || 0), arrive = line[i].after + line[i].fuel;
-      const later = line.slice(i + 1).filter(q => q.k === 'transit' || q.k === 'task').reduce((a, q) => a + q.fuel, 0), add = (o.jokerMin || 0) / 60 * ffn, joker = bingo + later + add;
-      return { n: line[i].n, arrive, ff: ffn, min: line[i].min, fuel: line[i].fuel, later, jokerAdd: add, joker, bingo, tJoker: ffn > 0 ? (arrive - joker) / ffn * 60 : NaN, tBingo: ffn > 0 ? (arrive - bingo) / ffn * 60 : NaN, after: line[i].after };
+      const later = line.slice(i + 1).filter(q => q.k === 'transit' || q.k === 'task').reduce((a, q) => a + q.fuel, 0), cont = bingo + later, joker = line[i].after;
+      return { n: line[i].n, arrive, ff: ffn, min: line[i].min, fuel: line[i].fuel, later, cont, joker, bingo, tJoker: ffn > 0 ? (arrive - joker) / ffn * 60 : NaN, tBingo: ffn > 0 ? (arrive - bingo) / ffn * 60 : NaN, after: line[i].after };
     });
-    const t1 = tasks[0], atTask = t1.arrive, joker = t1.joker, jokerAdd = t1.jokerAdd, tJoker = t1.tJoker, tBingo = t1.tBingo;
+    const t1 = tasks[0], atTask = t1.arrive, joker = t1.joker, tJoker = t1.tJoker, tBingo = t1.tBingo;
     const totMin = seg.reduce((a, q) => a + q.min, 0);
-    return { seg: line, trip, tripNoAlt, res, resTxt, required, onBoard, margin, ok: margin >= 0, bingo, joker, jokerAdd, atTask, tJoker, tBingo, tasks, noGs: [['Cruise out', out], ['Cruise back', back], ['Alternate', alt]].concat(extras.map((t, i) => ['Transit to task ' + (i + 2), frLeg(t.nm, t.nmGal, t.kt, t.w)])).filter(q => q[1].noGs).map(q => q[0]), gsBack: back.gs, backFuel: back_leg, landing: onBoard - tripNoAlt, landingAlt: onBoard - trip, totMin, over: onBoard > (o.maxFuel || 1e9) };
+    return { seg: line, trip, tripNoAlt, res, resTxt, required, onBoard, margin, ok: margin >= 0, bingo, joker, atTask, tJoker, tBingo, tasks, noGs: [['Cruise out', out], ['Cruise back', back], ['Alternate', alt]].concat(extras.map((t, i) => ['Transit to task ' + (i + 2), frLeg(t.nm, t.nmGal, t.kt, t.w)])).filter(q => q[1].noGs).map(q => q[0]), gsBack: back.gs, backFuel: back_leg, landing: onBoard - tripNoAlt, landingAlt: onBoard - trip, totMin, over: onBoard > (o.maxFuel || 1e9) };
   }
 
   /* ------------------------------------------------------------------ *
@@ -24460,8 +24461,8 @@ const SORTIEPLAN = (function () {
       r.tables.unshift({ title: 'Full sortie · take-off to landing' + (P ? '' : ' (times only)'), cols: [{ h: 'SEGMENT', k: 'n' }, { h: 'NM', k: 'nm' }, { h: 'TIME', k: 't' }, { h: 'AT', k: 'at' }].concat(P ? [{ h: 'FUEL ' + FUN, k: 'f' }, { h: 'LEFT ' + FUN, k: 'l' }] : []),
         rows: S.rows.map(q => ({ n: FH ? q.n.replace(/^Round (\d+) of \d+/, (m, d) => lab(d - 1)) : q.n, nm: fin(q.nm) ? nm1(q.nm) : '', t: fin(q.min) ? dur(q.min) : '', at: q.at || '', f: fin(q.fuel) ? fq(q.fuel) : '', l: fin(q.left) ? fq(q.left) : '', _c: q.k === 'task' ? { n: 'c-cyan' } : null })),
         foot: { n: 'TOTAL', nm: nm1(S.totNm), t: dur(S.totMin), at: hm(S.landing), f: P ? fq(P.tripNoAlt) : '', l: P ? fq(P.onBoard - P.tripNoAlt) : '' } });
-      if (P && P.tasks && P.tasks.length) r.tables.splice(1, 0, { title: 'Full sortie · fuel at each ' + (FH ? 'target' : 'round') + ' (BINGO / JOKER)', cols: [{ h: FH ? 'TARGET' : 'ROUND', k: 'n' }, { h: 'FUEL ON ARRIVAL ' + FUN, k: 'a' }, { h: 'JOKER ' + FUN, k: 'j' }, { h: 'BINGO ' + FUN, k: 'b' }, { h: 'MIN TO JOKER', k: 'tj' }],
-        rows: P.tasks.map((t, i) => ({ n: lab(i), a: fq(t.arrive), j: fq(t.joker), b: fq(t.bingo), tj: fin(t.tJoker) ? String(Math.round(t.tJoker)) : '—', _c: { a: t.arrive >= t.joker ? 'c-green' : 'c-red' } })) });
+      if (P && P.tasks && P.tasks.length) r.tables.splice(1, 0, { title: 'Full sortie · fuel at each ' + (FH ? 'target' : 'round') + ' (BINGO / JOKER)', cols: [{ h: FH ? 'TARGET' : 'ROUND', k: 'n' }, { h: 'FUEL ON ARRIVAL ' + FUN, k: 'a' }, { h: 'JOKER ' + FUN, k: 'j' }, { h: 'BINGO ' + FUN, k: 'b' }, { h: 'MIN ON TASK', k: 'tj' }],
+        rows: P.tasks.map((t, i) => ({ n: lab(i), a: fq(t.arrive), j: fq(t.joker), b: fq(t.bingo), tj: fin(t.tJoker) ? String(Math.round(t.tJoker)) : '—', _c: { j: t.joker >= t.cont ? 'c-green' : 'c-red' } })) });
       M.sortie = S; return r;
     };
   }
@@ -30262,7 +30263,6 @@ const WBUI = (function () {
     box.append(card('Reserve, BINGO and JOKER', 'เชื้อเพลิงสำรอง BINGO JOKER', [
       h('div', { class: 'wbx-fl' }, h('label', null, 'Reserve rule'), rule),
       h('div', { class: 'wbx-r wbx-r2' }, h('span', { class: 'wbx-n' }, 'Max-endurance fuel flow, 10,000 ft', h('small', null, ' ข้อ ๑๙.๓.๒ · loiter chart')), rl(f, 'ffEnd', 'Max-endurance fuel flow, 10,000 ft', { u: 'ff' }), h('span', { class: 'wbx-fix' }, U('ff', '', '/h'))),
-      fr1('JOKER margin above its minimum (each task)', f, 'jokerMin', 'min of that task’s flow', { hint: 'app assumption — type 0 for none' }),
       h('div', { class: 'wbx-note' }, TX('ข้อ ๑๙.๓.๒: for turbine aircraft the reserve is computed at the fuel flow for the longest endurance at 10,000 ft. The T.O. has that flow only as a chart (loiter, Figs 6-15 / 6-16, by weight, altitude and drag index); its only printed reading is 33.9 gal/h at sea level, 4,595\u00a0lb, CDI 76 — read the chart for the real weight and altitude (10,000 ft).', 'fuel'))]));
     return box;
   }
@@ -30297,13 +30297,13 @@ const WBUI = (function () {
   }
   function fuelResults(P, o) {
     const out = el('div', 'wbx-col'), f = S.fr;
-    out.append(h('div', { class: 'wbx-ban' }, h('b', null, 'BINGO and JOKER are not defined in the regulation or the T.O. supplied. '), 'This tab defines them from the RTAF Flight Operations Regulation ข้อ ๑๙ (fuel to the last landing point + reserve): ', h('b', null, 'BINGO'), ' = the fuel needed to leave the task area now and land at the destination (and alternate, when planned) with the regulation reserve; ', h('b', null, 'JOKER'), ' = the fuel that must still be on board at the end of each task to fly the later transits and tasks, return and land with the reserve (BINGO + the fuel of the later tasks) plus a margin (minutes of that task’s fuel flow, set below): JOKER 1 for task 1, JOKER 2 for task 2, … the last JOKER is BINGO + the margin. Chart-derived figures (NM per gallon, climb, loiter flow) are your inputs. ', h('b', null, 'Check against AETCMAN 11-248 (USAF T-6, supplied by the user, not a unit document): '), 'bingo is briefed on every mission and joker at pre-planned points, several or none (§1.11.3); BINGO is taken “from the most distant point” to the recovery airfield by the most practical route and altitude, with winds, ceilings, freezing level and icing considered (§8.21.2.8); JOKER corresponds to its “continuation fuel” — the fuel to finish the route and return with the required reserves (§8.21.2.7). That manual leaves the formulas and reserves to AFMAN 11-2T-6V3 / 11-202V3, which were not supplied; the reserve here is the RTAF rule above.'));
+    out.append(h('div', { class: 'wbx-ban' }, h('b', null, 'BINGO and JOKER are not defined in the regulation or the T.O. supplied. '), 'This tab defines them from the RTAF Flight Operations Regulation ข้อ ๑๙ (fuel to the last landing point + reserve): ', h('b', null, 'BINGO'), ' = the fuel needed to leave the task area now and land at the destination (and alternate, when planned) with the regulation reserve; ', h('b', null, 'JOKER'), ' = the fuel that must still be in the tanks at the end of each event (each task) according to the plan: the fuel on board (the unit fills the tanks full — set “Fuel on board” in the W&B tab) minus every segment flown up to and including that event — taxi, climb, cruise, the earlier tasks and transits. JOKER 1 for task 1, JOKER 2 for task 2, … If the gauge reads less than JOKER n at event n, more than planned has been burned. The fuel on board above the requirement (the margin) is already inside every JOKER; the least that could still finish the plan is shown as “cannot continue below”. Chart-derived figures (NM per gallon, climb, loiter flow) are your inputs. ', h('b', null, 'Check against AETCMAN 11-248 (USAF T-6, supplied by the user, not a unit document): '), 'bingo is briefed on every mission and joker at pre-planned points, several or none (§1.11.3); BINGO is taken “from the most distant point” to the recovery airfield by the most practical route and altitude, with winds, ceilings, freezing level and icing considered (§8.21.2.8); JOKER corresponds to its “continuation fuel” — the fuel to finish the route and return with the required reserves (§8.21.2.7). That manual leaves the formulas and reserves to AFMAN 11-2T-6V3 / 11-202V3, which were not supplied; the reserve here is the RTAF rule above.'));
     const k = (cls, t, v, u, sub) => h('div', { class: 'wbx-kpi ' + cls }, h('small', null, t), h('b', null, v, h('i', null, ' ' + u)), sub ? h('em', null, sub) : null);
     const FU = uname('fuel'), fq = lb => f1(toU(lb, 'fuel')), fk = lb => other(lb, 'fuel'), many = P.tasks.length > 1;
     out.append(el('div', 'wbx-kpis',
       k(P.ok ? 'ok' : 'bad', 'Fuel required at ramp', qn(P.required, 'fuel'), FU, fk(P.required)),
       k(P.ok ? 'ok' : 'bad', 'On board / margin', qn(P.onBoard, 'fuel'), FU, (P.margin >= 0 ? 'margin +' : 'SHORT by ') + Q(Math.abs(P.margin), 'fuel')),
-      ...P.tasks.map((q, i) => k('am', 'JOKER' + (many ? ' ' + (i + 1) : ''), qn(q.joker, 'fuel'), FU, fk(q.joker) + (many ? ' · fuel on arrival ' + Q(q.arrive, 'fuel') : ''))), k('bad', 'BINGO', qn(P.bingo, 'fuel'), FU, fk(P.bingo)),
+      ...P.tasks.map((q, i) => k('am', 'JOKER' + (many ? ' ' + (i + 1) : ''), qn(q.joker, 'fuel'), FU, fk(q.joker) + ' · fuel left at the end of ' + (many ? 'task ' + (i + 1) : 'the task') + ' · cannot continue below ' + Q(q.cont, 'fuel'))), k('bad', 'BINGO', qn(P.bingo, 'fuel'), FU, fk(P.bingo)),
       ...P.tasks.map((q, i) => k(Number.isFinite(q.tJoker) && q.tJoker > 0 ? 'ok' : 'bad', many ? 'Task ' + (i + 1) + ': time to JOKER ' + (i + 1) : 'Time in the task area to JOKER', Number.isFinite(q.tJoker) ? (q.tJoker > 0 ? f0(q.tJoker) : '0') : '—', 'min', (many ? 'planned ' + f0(q.min) + ' min · ' : '') + 'to BINGO: ' + (Number.isFinite(q.tBingo) ? (q.tBingo > 0 ? f0(q.tBingo) : '0') : '—') + ' min · fuel on arrival ' + Q(q.arrive, 'fuel'))),
       k(P.landing >= P.res ? 'ok' : 'bad', 'Fuel at landing (destination)', qn(P.landing, 'fuel'), FU, 'reserve ' + Q(P.res, 'fuel') + (o.alt.on ? ' · at the alternate ' + Q(P.landingAlt, 'fuel') : ''))));
     // build-up table
@@ -30328,8 +30328,7 @@ const WBUI = (function () {
     P.tasks.forEach((q, i) => {
       const nm = many ? ' for task ' + (i + 1) : '', jn = 'JOKER' + (many ? ' ' + (i + 1) : '');
       if (Number.isFinite(q.tBingo) && q.tBingo < 0) msgs.push({ t: 'e', x: 'The fuel on arrival in the task area' + nm + ' (' + f0(q.arrive) + ' lb) is already below BINGO (' + f0(q.bingo) + ' lb): there is no time on task.' });
-      else if (Number.isFinite(q.tJoker) && q.tJoker < 0) msgs.push({ t: 'w', x: 'The fuel on arrival in the task area' + nm + ' (' + f0(q.arrive) + ' lb) is already below ' + jn + ' (' + f0(q.joker) + ' lb): only ' + f0(Math.max(0, q.tBingo)) + ' min on task before BINGO' + (many ? ' (and the later tasks cannot be flown as planned)' : '') + '.' });
-      else if (many && Number.isFinite(q.tJoker) && q.tJoker < q.min) msgs.push({ t: 'w', x: 'Task ' + (i + 1) + ' is planned for ' + f0(q.min) + ' min but ' + jn + ' is reached after ' + f0(q.tJoker) + ' min: shorten it or accept less fuel for the later tasks.' });
+      else if (P.onBoard > 0 && q.joker < q.cont) msgs.push({ t: 'w', x: jn + ' (' + f0(q.joker) + ' lb) is below the fuel needed to finish the plan from there (' + f0(q.cont) + ' lb): the fuel on board is not enough — see the margin above.' });
     });
     const wx = C.altRequired({ ifr: !!f.ifr, ceilFt: num(f.wx.ceil), visSm: num(f.wx.vis), minVisSm: num(f.wx.minVis) });
     R.altRes.textContent = 'Alternate airfield ' + (wx.required ? 'REQUIRED' : 'not required') + ' — ' + wx.why + ' (thresholds: ceiling ' + wx.ceilThr + ' ft; visibility ' + wx.visThr + ' SM).';
@@ -32079,7 +32078,7 @@ const BRIEF = (function () {
     [/STEPENGINESTARTTAXITAKEOFFTIME$/, 'nav', X => X.nav && X.nav.v.etd ? ['ETD (เวลาเครื่องขึ้นตามแผน Navigation) ' + X.nav.v.etd] : null],
     [/LANDINGTIMELOGTIME$/, 'nav', X => X.nav ? ['ETA ' + (X.nav.foot.eta || X.nav.kpi('ETA')) + ' · เวลาบินรวม ' + X.nav.kpi('Time en route') + ' (ตามเส้นทาง Navigation)'] : null],
     [/FUELLOADFUELREQUIREMENT$/, 'nav', X => { const o = []; if (X.nav) { o.push('Fuel on board ' + n0(X.nav.num('fob'), 0) + ' kg · ต้องใช้ ' + X.nav.kpi('Fuel required') + ' (trip ' + X.nav.kpi('Trip fuel') + ' + reserve ' + X.nav.kpi('Reserve') + ')'); } if (X.wb) o.push('W&B: น้ำมันขึ้นบิน ' + n0(kgOf(X.wb.cs.fuelTo), 0) + ' kg (' + n0(X.wb.cs.fuelTo, 0) + ' lb) · ลงสนาม ' + n0(kgOf(X.wb.cs.fuelLdg), 0) + ' kg'); return o.length ? o : null; }],
-    [/JOKERBINGO(FUEL)?$/, 'fuel', X => { const o = []; if (X.fuel) { const P = X.fuel.P; o.push('JOKER ' + n0(P.joker, 0) + ' · BINGO ' + n0(P.bingo, 0) + ' (หน่วยตามแท็บ W&B · Fuel plan; ต้องใช้ ' + n0(P.required, 0) + ', ' + (P.ok ? 'พอ' : 'ไม่พอ') + ')'); } else if (X.nav) o.push('BINGO ตามแท็บ Navigation: ' + (X.nav.num('bingo') > 0 ? n0(X.nav.num('bingo'), 0) + ' kg' : 'ไม่ได้ตั้ง — ใช้ reserve ' + X.nav.num('reserve') + ' นาที')); return o.length ? o : null; }],
+    [/JOKERBINGO(FUEL)?$/, 'fuel', X => { const o = []; if (X.fuel) { const P = X.fuel.P; o.push((P.tasks && P.tasks.length > 1 ? P.tasks.map((q, i) => 'JOKER ' + (i + 1) + ' ' + n0(q.joker, 0)).join(' · ') : 'JOKER ' + n0(P.joker, 0)) + ' · BINGO ' + n0(P.bingo, 0) + ' (หน่วยตามแท็บ W&B · Fuel plan; JOKER = น้ำมันที่ต้องเหลือเมื่อจบแต่ละ event ตามแผน; ต้องใช้ ' + n0(P.required, 0) + ', ' + (P.ok ? 'พอ' : 'ไม่พอ') + ')'); } else if (X.nav) o.push('BINGO ตามแท็บ Navigation: ' + (X.nav.num('bingo') > 0 ? n0(X.nav.num('bingo'), 0) + ' kg' : 'ไม่ได้ตั้ง — ใช้ reserve ' + X.nav.num('reserve') + ' นาที')); return o.length ? o : null; }],
     [/TOTALWEIGHT$/, 'wb', X => X.wb ? [wbRow('Zero fuel', X.wb.cs.zfw), wbRow('Ramp', X.wb.cs.ramp), wbRow('Take-off', X.wb.cs.to), wbRow('Landing', X.wb.cs.ldg)].map(s => s.replace(/ · arm.*$/, '')) : null],
     [/(^|>)MAC$/, 'wb', X => X.wb ? ['%MAC ขึ้นบิน ' + (fin(X.wb.cs.to.pct) ? X.wb.cs.to.pct.toFixed(1) : '—') + ' · ลงสนาม ' + (fin(X.wb.cs.ldg.pct) ? X.wb.cs.ldg.pct.toFixed(1) : '—') + ' (arm ' + (fin(X.wb.cs.to.arm) ? X.wb.cs.to.arm.toFixed(2) : '—') + ' in)'] : null],
     [/LIMITCHART$/, 'wb', X => X.wb ? [['Zero fuel', 'zfw'], ['Ramp', 'ramp'], ['Take-off', 'to'], ['Landing', 'ldg']].map(([n, k]) => { const c = X.wb.cs[k].chk; return n + ': ' + (c.ok ? 'อยู่ในขอบเขต' : 'นอกขอบเขต — ' + c.why) + (fin(c.fwd) ? ' (Fig 4-1: ' + c.fwd.toFixed(1) + '–' + c.aft + ' %MAC)' : ''); }).concat(X.wb.st && X.wb.st.msgs && X.wb.st.msgs.length ? X.wb.st.msgs.map(m => '⚠ ' + m.x) : []) : null],
@@ -33711,7 +33710,7 @@ const MC = (function () {
     const P = X.fuel && X.fuel.P, u = s.fu || 'gal';
     const ramp = X.wb && X.wb.cs ? Math.max(0, X.wb.cs.ramp.w - X.wb.cs.zfw.w) : NaN;
     put('fuel', P && fin(P.onBoard) && P.onBoard > 0 ? fuelTxt(P.onBoard, u) : fin(ramp) && ramp > 0 ? fuelTxt(ramp, u) : '');
-    put('bingo', P && fin(P.bingo) ? fuelTxt(P.bingo, u) : ''); put('joker', P && fin(P.joker) ? fuelTxt(P.joker, u) : '');
+    put('bingo', P && fin(P.bingo) ? fuelTxt(P.bingo, u) : ''); put('joker', P && fin(P.joker) ? (P.tasks && P.tasks.length > 1 ? P.tasks.map(q => fuelTxt(q.joker, u)).join(' / ') : fuelTxt(P.joker, u)) : '');
     put('airwork', ''); put('metar', '');
     /* aircraft rows */
     const pil = (roll.filter(r => r.r === 'pilot' && r.n && r.n.trim())[0] || {}).n || (X.crew[0] && X.crew[0].cs) || '';
