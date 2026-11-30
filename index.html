@@ -23187,7 +23187,7 @@ MODS.bcast = (function () {
       { k: 'oMsg', l: 'Message length', u: 's', v: 60, min: 1, max: 1800 },
       { k: 'oLoit', l: 'Time over target', u: 'min', v: 10, min: 0.5, max: 240 },
       { k: 'oWd', l: 'Wind from', u: '° true', v: 90, min: 0, max: 360 },
-      { k: 'oWs', l: 'Wind speed', u: 'kt', v: 10, min: 0, max: 100, hint: '≥ 25 kt degrades' },
+      { k: 'oWs', l: 'Wind speed', u: 'kt', v: 10, min: 0, max: 100, hint: '≥ 25 kt degrades', wide: true, note: '<button type="button" class="btn" data-act="bcast-wind">Take the wind from the weather forecast (at Target 1)</button> <span data-wxnote></span>' },
       { k: 'oElevT', l: 'Target elevation', u: 'ft MSL', v: 0, min: -500, max: 15000 },
       { k: 'oElevM', l: 'Highest ground under the orbit', u: 'ft MSL', v: 0, min: -500, max: 15000, hint: 'terrain case' }],
       note: 'Terrain case (SOP figure): the 700–1000 ft is measured above the ground. Over a mountain target the aircraft is flown at the MSL altitude that keeps at least 700 ft above the highest ground under the orbit. The SOP states the 3 km² per orbit for the unit’s current speaker set; changing the set means re-testing the height.' },
@@ -23204,6 +23204,20 @@ MODS.bcast = (function () {
   ];
   M.setMode = (val, m, init) => { M.mode = val; App.syncEditors(M); if (!init) setTimeout(() => { if (App.active === 'bcast') App.fit(false); }, 120); };
   M.mode = 'o';
+  /* "Wind from / Wind speed" from the Weather forecast (Open-Meteo): same level and hour as the panel on the map, at the first target. */
+  document.addEventListener('click', async e => {
+    const b = e.target && e.target.closest ? e.target.closest('[data-act="bcast-wind"]') : null; if (!b) return;
+    const note = b.parentElement.querySelector('[data-wxnote]'), say = (t, bad) => { if (note) { note.textContent = t; note.style.color = bad ? 'var(--red, #ff5d5d)' : ''; } };
+    const T = M.target.pts[0]; if (!T) { say('Place a target on the map first.', true); return; }
+    if (typeof WXL === 'undefined' || !WXL.windAt) { say('The weather forecast is not available in this build.', true); return; }
+    b.disabled = true; say('Loading the forecast…');
+    try {
+      const w = await WXL.windAt(T.lat, T.lon), set = (k, x) => { const c = M.inputs[k]; c.value = String(x); c.dispatchEvent(new Event('input', { bubbles: true })); };
+      set('oWd', Math.round(w.dir) % 360); set('oWs', Math.round(w.kt));
+      say(String(Math.round(w.dir) % 360).padStart(3, '0') + '° / ' + Math.round(w.kt) + ' kt · ' + w.level + ' · ' + w.valid + ' · ' + (w.src === 'map' ? 'from the map layer' : 'Open-Meteo at the target') + '. A model forecast, not an official briefing' + (/surface/i.test(w.level) ? '; the 10 m wind is usually lighter than at 700–1000 ft — pick a higher level in the Weather panel if you want that' : '') + '.');
+    } catch (err) { say('Could not take the wind: ' + (err.message || err) + ' (internet needed) — type it in.', true); }
+    finally { b.disabled = false; }
+  });
   const SOP = { agl: [700, 1000], ias: [60, 100], rpm: [90, 92], bank: [20, 30], wind: 25 };
 
   /* ---- several targets: flown in the order listed, transit leg between each pair ----------- */
@@ -32735,6 +32749,20 @@ const WXL = (function () {
     Object.keys(F.sc).forEach(k => { const x = sample(G0, F.sc[k], c.lat, c.lng); if (x === x) parts2.push(SC[k].name.replace(/ \(.*\)/, '').replace(/^\S+ /, '') + ' ' + x.toFixed(SC[k].dec || 0) + ' ' + SC[k].u); });
     rd.textContent = parts2.length ? 'ที่กลางแผนที่ · at map centre: ' + parts2.join(' · ') : '';
   }
+  /* The forecast wind at one point, for the planners: the same source, level and hour as the Weather panel. The loaded map grid is used when the Wind layer is on and has data there; otherwise one Open-Meteo request for that point. Returns { dir (from, ° true), kt, level, valid, src }. */
+  async function windAt(lat, lon) {
+    const [sn, dn] = wv(), lv = (LEVELS.find(l => l[0] === ST.lvl) || [0, ST.lvl])[1];
+    if (F && F.u && G0) { const u = sample(G0, F.u, lat, lon), v = sample(G0, F.v, lat, lon); if (u === u && v === v) return { dir: (Math.atan2(-u, -v) * 180 / Math.PI + 360) % 360, kt: Math.hypot(u, v), level: lv, valid: validStr(G0, F.idx), src: 'map' }; }
+    const url = API + '?latitude=' + lat.toFixed(3) + '&longitude=' + lon.toFixed(3) + '&hourly=' + sn + ',' + dn + '&wind_speed_unit=kn&forecast_days=3&timezone=GMT';
+    const r = await fetch(url); if (!r.ok) throw new Error(r.status === 429 ? 'Open-Meteo limit reached (HTTP 429) — try again later' : 'Open-Meteo HTTP ' + r.status);
+    let j = await r.json(); if (Array.isArray(j)) j = j[0];
+    if (!j || !j.hourly || !Array.isArray(j.hourly.time) || !Array.isArray(j.hourly[sn]) || !Array.isArray(j.hourly[dn])) throw new Error('unexpected answer from Open-Meteo');
+    const t = j.hourly.time, now = new Date().toISOString().slice(0, 13); let k = 0; for (let i = 0; i < t.length; i++) if (t[i].slice(0, 13) <= now) k = i;
+    const idx = Math.min(k + ST.k, t.length - 1), sp = j.hourly[sn][idx], d = j.hourly[dn][idx];
+    if (sp == null || d == null || !isFinite(sp) || !isFinite(d)) throw new Error('no wind data for this point');
+    const ict = new Date(new Date(t[idx] + ':00Z').getTime() + 7 * 3600e3);
+    return { dir: ((d % 360) + 360) % 360, kt: sp, level: lv, valid: 'valid ' + t[idx].replace('T', ' ') + ' UTC · ' + ict.toISOString().slice(0, 16).replace('T', ' ') + ' ICT', src: 'point' };
+  }
   const allCv = () => Object.values(CV.sc).concat(CV.wind ? [CV.wind] : []);
   const anyOn = () => ST.on.wind || Object.keys(SC).some(k => ST.on[k]);
   map.on('zoomstart', () => { if (anyOn()) { allCv().forEach(c => { c.style.visibility = 'hidden'; }); stopWind(); } });     // a canvas cannot follow the zoom animation: hidden until redrawn
@@ -32775,7 +32803,7 @@ const WXL = (function () {
   Object.keys(SC).forEach(k => { LY[k] = mkLayer(k); });
   AERO.register('wxWind', WNAME, LY.wind, false);
   Object.keys(SC).forEach(k => AERO.register('wx_' + k, SC[k].name, LY[k], false));
-  return { state: ST, db: DB, refresh, layers: LY, names: Object.assign({ wind: WNAME }, Object.fromEntries(Object.keys(SC).map(k => [k, SC[k].name]))), bar: () => bar };
+  return { state: ST, db: DB, refresh, windAt, layers: LY, names: Object.assign({ wind: WNAME }, Object.fromEntries(Object.keys(SC).map(k => [k, SC[k].name]))), bar: () => bar };
 })();
 
 ;
