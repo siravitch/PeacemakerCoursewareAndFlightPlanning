@@ -24418,8 +24418,8 @@ const SORTIEPLAN = (function () {
       { k: 'sRoundNm', l: 'Distance of one round', u: 'NM', v: 0, min: 0, max: 500, hint: '0 = length IP/entry → target/exit', show },
       { k: 'sRoundMin', l: 'Time of one round', u: 'min', v: 0, min: 0, max: 600, hint: '0 = distance ÷ speed in the task', show },
       { k: 'sRepo', l: 'Re-position between rounds', u: 'min', v: 3, min: 0, max: 120, show },
-      { k: 'sFf', l: 'Fuel flow in the task', u: 'kg/h', v: 0, min: 0, max: 3000, hint: '0 = the W&B fuel plan task flow', show },
-      { k: 'sFu', l: 'Show the fuel in', t: 'sel', v: 'kg', opts: [['kg', 'kg'], ['lb', 'lb'], ['gal', 'US gal (JP-4 6.5 lb/gal)'], ['wb', 'Same as the W&B tab']], hint: 'results only; the fuel-flow box above stays kg/h', show }],
+      { k: 'sFg', l: 'Fuel flow in the task', u: 'US gal/h', v: 0, min: 0, max: 500, hint: '0 = the W&B fuel plan task flow', show },
+      { k: 'sFu2', l: 'Show the fuel in', t: 'sel', v: 'gal', opts: [['gal', 'US gal'], ['kg', 'kg'], ['lb', 'lb'], ['wb', 'Same as the W&B tab']], hint: 'US gal = the unit of the T.O. charts (JP-4 6.5 lb/gal)', show }],
       note: 'The tab above plans the task area only. Tick this to add the whole sortie: place the <b>take-off airfield</b> (+ points on the way) and the <b>landing airfield</b> (+ points on the way back) on the map. <b>Time</b> = distance ÷ ground speed (your TAS and the Navigation tab wind). <b>Fuel</b> comes from the Weight &amp; Balance <b>Fuel plan</b> (climb, NM per gallon, fuel flows from the T.O. charts at your loading): taxi, climb, cruise, every round, return, approach, reserve, BINGO and a JOKER per round.' });
     const orig = M.compute;
     M.compute = function (v) {
@@ -24433,13 +24433,13 @@ const SORTIEPLAN = (function () {
       if (!entry) { r.msgs.push(MSG('w', '<b>Full sortie:</b> place the task area on the map first (the points of this tab).')); return r; }
       if (!M.sout.pts.length || !M.sback.pts.length) { r.msgs.push(MSG('w', '<b>Full sortie:</b> place the take-off and the landing airfield on the map.')); return r; }
       const FH = M.id === 'bcast' && M.fuelHand && M.fuelHand.n > 1 && M.fuelHand.legs.every(L => Number.isFinite(L.min)) ? M.fuelHand : null;   // several targets: one round (JOKER) per target
-      let fu = v.sFu || 'kg'; if (fu === 'wb') { try { fu = WBUI.S().units.fuel; } catch (e) { fu = 'kg'; } } if (fu !== 'lb' && fu !== 'gal') fu = 'kg';
+      let fu = v.sFu2 || 'gal'; if (fu === 'wb') { try { fu = WBUI.S().units.fuel; } catch (e) { fu = 'gal'; } } if (fu !== 'lb' && fu !== 'kg') fu = 'gal';
       const galOf = lb => { try { return WBUI.galOf(lb); } catch (e) { return lb / 6.5; } };
       const fq = lb => (!fin(lb) ? '—' : fu === 'kg' ? String(Math.round(lb * LB2KG)) : fu === 'lb' ? String(Math.round(lb)) : String(Math.round(galOf(lb) * 10) / 10)), FUN = fu === 'gal' ? 'gal' : fu;
       const lab = i => (FH ? 'Target ' + (i + 1) + ' · ' + FH.names[i] : 'Round ' + (i + 1));
       const nv = (Store.data.v && Store.data.v.nav) || {}, wd = num(nv.wd), ws = num(nv.ws), etd = v.sEtd;
       let WB = null; try { if (typeof WBUI !== 'undefined') { WB = WBUI.lastFuel(); if (!WB || !WB.P) WB = (WBUI.briefData() || {}).fuel || null; } } catch (e) { WB = null; }
-      const o = { out: ptsOf(M.sout), back: ptsOf(M.sback), entry, exit, tas: v.sTas, wd: fin(wd) ? wd : 0, ws: fin(ws) ? ws : 0, varE: num(nv.varE) || 0, etdMin: fin(etd) ? etd : 480, taskKt: FH ? FH.tas : v.sKt, rounds: FH ? FH.n : v.sRounds, roundMin: FH ? FH.min : v.sRoundMin, roundNm: FH ? FH.min * FH.tas / 60 : v.sRoundNm, repoMin: FH ? FH.legs.reduce((q, L) => q + L.min, 0) / FH.legs.length : v.sRepo, taskFfLb: v.sFf > 0 ? v.sFf * KG2LB : 0, fuelO: WB && WB.o && WB.P ? WB.o : null };
+      const o = { out: ptsOf(M.sout), back: ptsOf(M.sback), entry, exit, tas: v.sTas, wd: fin(wd) ? wd : 0, ws: fin(ws) ? ws : 0, varE: num(nv.varE) || 0, etdMin: fin(etd) ? etd : 480, taskKt: FH ? FH.tas : v.sKt, rounds: FH ? FH.n : v.sRounds, roundMin: FH ? FH.min : v.sRoundMin, roundNm: FH ? FH.min * FH.tas / 60 : v.sRoundNm, repoMin: FH ? FH.legs.reduce((q, L) => q + L.min, 0) / FH.legs.length : v.sRepo, taskFfLb: v.sFg > 0 ? v.sFg / galOf(1) : 0, fuelO: WB && WB.o && WB.P ? WB.o : null };
       const S = plan(o);
       const outC = [].concat(M.sout.coords(), [entry]), backC = [].concat([exit], M.sback.coords());
       fc.features.push(F.line(outC, { name: 'Full sortie · out', stroke: '#3aa0ff', dash: '8 6', folder: 'Full sortie' }), F.line(backC, { name: 'Full sortie · back', stroke: '#a56bff', dash: '8 6', folder: 'Full sortie' }));
