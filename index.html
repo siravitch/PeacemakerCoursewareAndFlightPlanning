@@ -31937,6 +31937,27 @@ const BRIEF_SLIDES = function (C) {
     });
     return n;
   }
+  /* Tactical plan → the Ingress / Target / Egress items of a Tactical mission (M-197, flare, smoke). A value is written only while the item is empty or still holds the automatic text (it.a / b.sa), so typed text is never overwritten. */
+  const AWT_BLK = [[/^Ingress/i, 'INGRESSPROCEDURE'], [/^Target Procedure/i, 'TARGETPROCEDURE'], [/^Egress/i, 'EGRESSPROCEDURE'], [/^Armament Operation/i, 'ARMAMENTOPERATION']];
+  const AWT_IT = [[/^Airspeed/i, 'AIRSPEED'], [/^Altitude/i, 'ALTITUDE'], [/^Track/i, 'TRACKTURNPATTERN'], [/^Armament Sequence/i, 'ARMAMENTSEQUENCE'], [/^Traffic/i, 'TRAFFIC']];
+  const AWT_RE = [[/^Before Entry/i, 'RANGEENTRYPROCEDURES>BEFOREENTRYTARGET'], [/^Break Out/i, 'RANGEENTRYPROCEDURES>BREAKOUTPROCEDURES']];
+  function awTact(i, A, force) {
+    const T = C.tact ? C.tact(i) : null; if (!T) return 0; let n = 0;
+    const put = (o, fv, fa, key) => {
+      const t = T[key]; if (!t || !t.length) return; const nv = t.join('\n');
+      if (force || (o[fa] === undefined ? !o[fv] : o[fv] === o[fa])) { if (o[fv] !== nv) n++; o[fv] = nv; o[fa] = nv; }
+    };
+    A.pages.forEach(pg => {
+      if (pg.tg && pg.tg !== 'A') return;                          // the extra targets (TGT_B …) are filled by hand
+      pg.b.forEach(b => {
+        const bt = AWT_BLK.find(q => q[0].test(b.t || ''));
+        if (bt) b.items.forEach(it => { const r = AWT_RE.find(q => q[0].test(it.t || '')), k = r ? r[1] : (AWT_IT.find(q => q[0].test(it.t || '')) || [0, 0])[1]; if (k) put(it, 'v', 'a', r ? k : bt[1] + '>' + k); });
+        else if (!b.items.length && /^Range Time/i.test(b.t || '')) put(b, 'sub', 'sa', 'OPERATINGTIME>RANGETIME');
+        else if (!b.items.length && /^Time Over Target/i.test(b.t || '')) put(b, 'sub', 'sa', 'OPERATINGTIME>TIMEOVERTARGETS');
+      });
+    });
+    return n;
+  }
   function awBuild(i) {                                            // the default pages of a mission, from the guide's outline
     const its = D.missions[i].items || [], pages = []; let h1 = '', h2 = '', s1 = '', cur = null, blk = null, seq = 0;
     const flush = () => { if (cur) pages.push(cur); cur = null; blk = null; };
@@ -31959,7 +31980,7 @@ const BRIEF_SLIDES = function (C) {
     return A;
   }
   const awNo = i => (S.awStyle === 'short' ? '8.' + (tsets().indexOf(i) + 2) : '18.1');   // standard deck: 18. MISSION PROFILE › 18.1 AIRWORKS · Short Briefing numbering: 8. AIRWORK › 8.2 MISSION PROFILE
-  const awOf = i => { const A = S.aw[i] || (S.aw[i] = awBuild(i)); if (!A.v) { A.v = 2; A.pages.forEach(pg => { pg.h = pg.h.map(t => String(t).replace(/^8\.\d+\./, '')); }); } if (!A.pm) { A.pm = 1; awSeed(i, A, false); } return A; };
+  const awOf = i => { const A = S.aw[i] || (S.aw[i] = awBuild(i)); if (!A.v) { A.v = 2; A.pages.forEach(pg => { pg.h = pg.h.map(t => String(t).replace(/^8\.\d+\./, '')); }); } if (!A.pm) { A.pm = 1; awSeed(i, A, false); } awTact(i, A, false); return A; };
   const awHead = (i, t) => (/^\d/.test(t) ? awNo(i) + '.' + t : t);
   const awPage = (i, pid) => awOf(i).pages.find(q => q.id === pid);
   const awName = pg => { const b = pg.b[0]; return (b ? (b.n + ' ' + b.t + (b.tag ? ' ' + b.tag : '') + (!b.tag && /^Target Procedure|^Ingress|^Egress/i.test(b.t) && pg.tg ? ' (TGT_' + pg.tg + ')' : '')) : (pg.h[pg.h.length - 1] || '')).slice(0, 52); };
@@ -32021,6 +32042,8 @@ const BRIEF_SLIDES = function (C) {
       E('brs-row', 'div', [h('button', { type: 'button', class: 'btn sm', onclick: () => { const id = awAddTarget(i); if (!id) { alert('ภารกิจนี้ไม่มีหน้า IP / Target ให้ทำสำเนา — ใช้ปุ่ม “ทำสำเนาหน้านี้” แทน'); return; } save(); rd(true, Math.max(0, deck().findIndex(q => q.id === 'aw' + i + '_' + id))); } }, '＋ เพิ่มเป้าหมาย (TGT_' + awLet(nT + 1) + ')'),
         h('button', { type: 'button', class: 'btn sm ghost', disabled: nT < 2 ? true : null, onclick: () => { if (confirm('ลบเป้าหมาย TGT_' + awLet(nT) + ' และหน้าที่สร้างให้ (ข้อความที่กรอกในหน้านั้นจะหาย) ?')) { Object.keys(S.img).forEach(k => { const m = /^aw(\d+)_(.+)$/.exec(k); if (m && +m[1] === i && !awPage(i, m[2])) return; }); awDelTarget(i); Object.keys(S.img).forEach(k => { const m = /^aw(\d+)_(.+)$/.exec(k); if (m && +m[1] === i && !awPage(i, m[2])) delete S.img[k]; }); save(); rd(true, Math.max(0, deck().findIndex(q => q.id.indexOf('aw' + i + '_') === 0))); } } }, '− ลบเป้าหมายล่าสุด')])]));
     const sdm = awPm(i), kd = awKind(P);
+    if (C.tact && C.tact(i)) p.append(E('brs-awe', 'div', [E('brs-fine', 'p', 'ช่อง Airspeed / Altitude / Track / Before Entry / Break Out / Armament / Range Time ดึงจากแท็บ Tactical อัตโนมัติ — แก้แผนในแท็บ Tactical แล้วค่าจะตามมาเอง · ช่องที่พิมพ์แก้เองแล้วระบบจะไม่เขียนทับ'),
+      E('brs-row', 'div', [h('button', { type: 'button', class: 'btn sm', onclick: () => { if (confirm('เขียนทับช่องที่ดึงจากแท็บ Tactical ทั้งภารกิจนี้ (ทุกหน้า) ด้วยค่าล่าสุดจากแท็บ Tactical ?')) { awTact(i, A, true); save(); rd(true); } } }, 'ดึงจากแท็บ Tactical ใหม่ (เขียนทับ)')])]));
     if (sdm && sdm[2][kd]) p.append(E('brs-awe', 'div', [E('brs-fine', 'p', 'ค่าตั้งต้นของหน้านี้อ้างอิง AU-23A Phase Manual ' + sdm[1] + ' — ช่องที่คู่มือไม่ได้กำหนดจะเว้นว่างไว้ให้กรอกเอง'),
       E('brs-row', 'div', [h('button', { type: 'button', class: 'btn sm', onclick: () => { if (confirm('เขียนทับช่อง Airspeed / Altitude / Track ฯลฯ ของหน้านี้ด้วยค่าจาก Phase Manual ?')) { awSeed(i, A, true, pid); save(); rd(true); } } }, 'ใส่ค่าตาม Phase Manual (เขียนทับหน้านี้)')])]));
     P.h.forEach((t, k) => p.append(field('หัวข้อบรรทัดที่ ' + (k + 1) + ' (เลขนำหน้าเติมให้เอง)', inp(t, v => { P.h[k] = v; }, '', rd))));
@@ -32219,6 +32242,52 @@ const BRIEF = (function () {
   const SRC = { time: 'เวลา', crew: 'W&B · ลูกเรือ', nav: 'Navigation', wb: 'W&B', perf: 'W&B · Summary', fuel: 'W&B · Fuel plan', mod: 'แท็บภารกิจ', obj: 'Mission Objective' };
   const navLeg = r => r.leg + ' ' + r.from + '→' + r.to + (r.ph ? ' [' + r.ph + ']' : '') + ' · TC ' + r.tc + ' TH ' + r.th + ' MH ' + r.mh + ' · GS ' + r.gs + ' kt · ' + r.dist + ' NM · ETE ' + r.ete + (r.eta ? ' · ETA ' + r.eta : '') + ' · fuel ' + r.fuel + ' kg';
   const wbRow = (lab, r) => lab + ' ' + n0(r.w, 0) + ' lb (' + n0(kgOf(r.w), 0) + ' kg) · arm ' + (fin(r.arm) ? r.arm.toFixed(2) + ' in' : '—') + ' · ' + (fin(r.pct) ? r.pct.toFixed(1) + ' %MAC' : '—');
+  /* ---------------- Tactical tab → briefing items ----------------
+     The plan of the Tactical tab (CP → IP → TGT, block pattern or break-out) written as the lines of the Flight Tactics items.
+     Returns { 'PARENT>ITEM': [lines] }, or null unless the mission tab is Tactical and holds a valid plan. */
+  const TACT_KEYS = ['INGRESSPROCEDURE>AIRSPEED', 'INGRESSPROCEDURE>ALTITUDE', 'INGRESSPROCEDURE>TRACKTURNPATTERN', 'RANGEENTRYPROCEDURES>BEFOREENTRYTARGET', 'RANGEENTRYPROCEDURES>BREAKOUTPROCEDURES',
+    'TARGETPROCEDURE>AIRSPEED', 'TARGETPROCEDURE>ALTITUDE', 'TARGETPROCEDURE>TRACKTURNPATTERN', 'EGRESSPROCEDURE>AIRSPEED', 'EGRESSPROCEDURE>ALTITUDE', 'EGRESSPROCEDURE>TRACKTURNPATTERN',
+    'THENUMBEROFTARGETS>NUMBEROFTRACKS', 'ARMAMENTOPERATION>ARMAMENTSEQUENCE', 'ARMAMENTOPERATION>TRAFFIC', 'OPERATINGTIME>RANGETIME'];
+  function tactMap(M) {
+    if (!M || M.id !== 'tact') return null;
+    if (!M.last && typeof App !== 'undefined' && App.recalc) { try { App.recalc('tact'); } catch (e) { /* the tab has no valid plan yet */ } }
+    const L = M.last; if (!L || !L.kpis || !L.tables) return null;
+    const v = Object.assign({}, (Store.data.v && Store.data.v.tact) || {}), tb = re => ((L.tables.find(q => re.test(q.title || '')) || {}).rows || []);
+    Object.keys(M.inputs || {}).forEach(k => { const c = M.inputs[k]; if (c) v[k] = c.type === 'checkbox' ? c.checked : c.value; });   // the live inputs (also right before the tab was ever opened)
+    const fl = tb(/^Attack flow/), bl = tb(/^Block pattern legs/), co = tb(/^Block pattern call-outs/);
+    if (fl.length < 2) return null;
+    const I = fl[0], A = fl[1], BK = bl.length > 0, side = v.breakDir === 'R' ? 'right' : 'left';
+    const kp = re => { const q = L.kpis.find(z => re.test(z.k)); return q ? (q.v + (q.u ? ' ' + q.u : '')).replace(' °', '°') : ''; };
+    const msg = re => ((L.msgs || []).map(m => m.x || '').find(x => re.test(x))) || '';
+    const lo = parseFloat(v.altLow), hi = parseFloat(v.altHigh), ias = parseFloat(v.ias), cp = String(v.cpTime || '');
+    const alt = fin(lo) && fin(hi) ? (lo === hi ? n0(lo, 0) + ' ft' : n0(lo, 0) + ' – ' + n0(hi, 0) + ' ft (altitude block)') + ' above the target' : '';
+    const tas = kp(/^TAS/), gs = kp(/^GS ingress/), stall = kp(/^Stall margin/);
+    const spd = [(fin(ias) ? n0(ias, 0) + ' KIAS' : '') + (tas ? ' · TAS ' + tas : ''), gs ? 'GS CP→IP / IP→TGT ' + gs : '', stall ? 'stall margin ' + stall : ''].filter(Boolean).join(' · ');
+    const lg = (r, nm) => nm + ': TC ' + r.tc + ' · TH ' + r.th + ' · ' + r.dist + ' NM · GS ' + r.gs + ' kt · ETE ' + r.ete + ' · ETA ' + r.eta + 'Z';
+    const eg = ((L.fc && L.fc.features) || []).map(f => f.properties || {}).find(p => p.name === 'Egress break turn');
+    const brk = eg ? eg.description + ' · then extend ' + n0(v.extNm, 0) + ' NM' : '';
+    const m = {};
+    const put = (k, a) => { const o = a.filter(Boolean); if (o.length) m[k] = o; };
+    put('INGRESSPROCEDURE>AIRSPEED', [spd]);
+    put('INGRESSPROCEDURE>ALTITUDE', [alt]);
+    put('INGRESSPROCEDURE>TRACKTURNPATTERN', [lg(I, 'CP → IP'), kp(/^IP turn/) ? 'IP turn ' + kp(/^IP turn/) + ' (fly-by, ' + n0(v.bank, 0) + '° bank, start ' + kp(/^Turn lead/) + ' before the IP)' : '', lg(A, 'IP → TGT') + (kp(/^Straight run-in/) ? ' · straight run-in ' + kp(/^Straight run-in/) : '')]);
+    put('RANGEENTRYPROCEDURES>BEFOREENTRYTARGET', [msg(/^Run-in:/), 'Call state ' + (v.callState || 'DRY') + ' · TOT ' + A.eta + 'Z']);
+    put('RANGEENTRYPROCEDURES>BREAKOUTPROCEDURES', BK ? [msg(/^IN point/), msg(/^No\.1 carries on/)] : [brk]);
+    put('TARGETPROCEDURE>AIRSPEED', [spd]);
+    put('TARGETPROCEDURE>ALTITUDE', [alt]);
+    const first = []; if (BK) { [...new Set(co.map(r => r.ship))].forEach(sh => { first.push(sh + ' (pass 1): ' + co.filter(r => r.ship === sh && / PART 1$/.test(r.call)).map(r => r.call.replace(/ PART 1$/, '') + ' ' + r.rel).join(' · ')); }); }
+    put('TARGETPROCEDURE>TRACKTURNPATTERN', BK ? ['Block pattern, ' + side + '-hand: ' + n0(v.ships, 0) + ' aircraft × ' + n0(v.passes, 0) + ' passes · lap ' + kp(/^Pattern lap/)].concat(bl.map(r => r.leg + ': TC ' + r.tc + ' · TH ' + r.th + ' · ' + r.dist + ' NM · GS ' + r.gs + ' kt · ETE ' + r.ete + ' · ' + r.turn)) : ['Single pass (no block pattern) — ' + lg(A, 'IP → TGT run-in') + ' = TOT']);
+    if (!BK) { put('EGRESSPROCEDURE>AIRSPEED', [spd]); put('EGRESSPROCEDURE>ALTITUDE', [alt]); put('EGRESSPROCEDURE>TRACKTURNPATTERN', [brk, kp(/^Break time/) ? 'Break time ' + kp(/^Break time/) : '']); }
+    put('THENUMBEROFTARGETS>NUMBEROFTRACKS', BK ? [n0(v.ships, 0) + ' aircraft × ' + n0(v.passes, 0) + ' passes on the block pattern (' + side + '-hand)'] : ['1 attack track: CP → IP → TGT (TC ' + A.tc + ')']);
+    if (BK) {
+      put('ARMAMENTOPERATION>ARMAMENTSEQUENCE', ['Calls (' + (v.callState || 'DRY') + '), T+ from TOT:'].concat(first, ['Each further pass repeats one lap (' + kp(/^Pattern lap/) + ') later']));
+      put('ARMAMENTOPERATION>TRAFFIC', ['Aircraft spacing ' + kp(/^Aircraft spacing/), kp(/^IN → OFF/) ? 'Hot run IN → OFF ' + kp(/^IN → OFF/) : '', kp(/^OFF → next IN/) ? 'OFF → next IN ' + kp(/^OFF → next IN/) + ' (clearance)' : '']);
+    }
+    const last = co.length ? co[co.length - 1] : null;
+    put('OPERATINGTIME>RANGETIME', ['CP ' + cp + 'Z → IP ' + I.eta + 'Z → TOT ' + A.eta + 'Z' + (last ? ' → last call ' + last.t + 'Z (' + last.ship + ' ' + last.call + ')' : '')]);
+    put('OPERATINGTIME>TIMEOVERTARGETS', ['TOT ' + A.eta + 'Z (CP ' + cp + 'Z + ETE ' + kp(/^ETE CP/) + ')']);
+    return m;
+  }
   const RULES = [
     [/^TIMEHACK$/, 'time', X => ['ขณะนี้ ' + hhmm(X.now) + 'Z  ·  ' + hhmm(new Date(X.now.getTime() + 7 * 36e5)) + ' ICT (UTC+7)']],
     [/CREWPILOTCOPILOT$/, 'crew', X => X.crew.length ? X.crew.map(c => (['PILOT (ซ้าย)', 'CO-PILOT (ขวา)', 'ลูกเรือ (ห้องโดยสาร)', 'ผู้โดยสาร 1', 'ผู้โดยสาร 2'][c.seat]) + ': ' + (c.cs || '—') + (fin(c.kg) ? ' · ' + n0(c.kg, 0) + ' kg' : '')) : null],
@@ -32246,7 +32315,8 @@ const BRIEF = (function () {
     [/GROUNDSPEEDCHECK$/, 'nav', X => X.nav ? X.nav.rows.map(r => 'Leg ' + r.leg + ': GS ' + r.gs + ' kt · ETE ' + r.ete) : null],
     [/MISSIONPROFILE>FUELREQUIREMENTS?$|THENUMBEROFTARGETS>FUELREQUIREMENT$/, 'nav', X => X.nav ? ['Trip ' + X.nav.kpi('Trip fuel') + ' + reserve ' + X.nav.kpi('Reserve') + ' = ต้องใช้ ' + X.nav.kpi('Fuel required') + ' · บรรทุก ' + n0(X.nav.num('fob'), 0) + ' kg'] : null],
     [/RECOVERY>(ROUTEREPORTINGPOINT.*|TYPEOFAPPROACH.*)$|^RECOVERY$/, 'nav', X => { if (!X.nav) return null; const w = X.nav.wps, o = ['ปลายทาง ' + w[w.length - 1].name + ' ' + ll(w[w.length - 1].lat, w[w.length - 1].lon) + (X.nav.num('dstElev') ? ' · สูง ' + n0(X.nav.num('dstElev'), 0) + ' ft' : '')]; X.nav.cps.filter(c => /TOD/.test(c.id)).forEach(c => o.push('TOD ' + c.pos + ' · ' + c.alt + ' ft · ' + c.g + ' NM ก่อนถึง')); return o; }],
-    [/TIMEOVERTARGET.*(RANGETIME)?$|OPERATINGTIME>TIMEOVERTARGETS$/, 'mod', (X, M) => { const k = M && M.last && M.last.kpis ? M.last.kpis.filter(q => /TOT|time over|time on|orbit time|duration/i.test(q.k)) : []; return k.length ? k.map(q => q.k + ': ' + q.v + (q.u ? ' ' + q.u : '')) : null; }]
+    ...TACT_KEYS.map(k => [new RegExp('^' + k + '$'), 'mod', (X, M) => { const t = tactMap(M); return t && t[k] || null; }]),
+    [/TIMEOVERTARGET.*(RANGETIME)?$|OPERATINGTIME>TIMEOVERTARGETS$/, 'mod', (X, M) => { const t = tactMap(M); if (t && t['OPERATINGTIME>TIMEOVERTARGETS']) return t['OPERATINGTIME>TIMEOVERTARGETS']; const k = M && M.last && M.last.kpis ? M.last.kpis.filter(q => /TOT|time over|time on|orbit time|duration/i.test(q.k)) : []; return k.length ? k.map(q => q.k + ': ' + q.v + (q.u ? ' ' + q.u : '')) : null; }]
   ];
   /* mission-point nodes → coordinates of the CP / IP / target set in the mission tab */
   function pointPull(node, M) {
@@ -32419,7 +32489,8 @@ const BRIEF = (function () {
   /* figures for the slide mode: the same rules as the document, looked up by the normalised item name (no on/off switches here — the slide editor has its own) */
   function autoFor(rk, X, M) { for (const r of RULES) { if (!r[0].test(rk)) continue; if (r[1] === 'mod' && !M) return null; try { const l = r[2](X, M); return l && l.length ? l : null; } catch (e) { return null; } } return null; }
   let SL = null, slEd = null;
-  const slides = () => SL || (SL = BRIEF_SLIDES({ h, collect, auto: autoFor, D, mInfo, sel: () => S.sel, sels: () => missionIds(), mpull: id => pullOn(id) }));
+  const tactOf = i => { const m = D.missions[i]; if (!m || mInfo(m)[1] !== 'tact' || !pullOn('m:' + i) || typeof MODS === 'undefined') return null; try { return tactMap(MODS.tact); } catch (e) { return null; } };
+  const slides = () => SL || (SL = BRIEF_SLIDES({ h, collect, auto: autoFor, D, mInfo, sel: () => S.sel, sels: () => missionIds(), mpull: id => pullOn(id), tact: tactOf }));
   function render() {
     if (!root) return;
     const X = ctx = collect(), mod = modFor();
