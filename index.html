@@ -23722,14 +23722,40 @@ MODS.tact = (function () {
    ========================================================================== */
 MODS.banner = (function () {
   const M = { id: 'banner', en: 'Banner / Target Towing', th: 'การบินลากแผ่นผ้า/เป้า', short: 'Towing',
-    desc: 'Banner towing after the 501 Sqn TOWERING SOP: speed 70–90 kt, flypast 300–500 ft AGL, release 100–200 ft beside the runway — with a turn-limited route and the computed release point.',
+    desc: 'Banner towing after the 501 Sqn TOWERING SOP: speed 70–90 kt, flypast 300–500 ft AGL, release 100–200 ft beside the runway — with a turn-limited route and the computed release point. Show time mode: a procedure-turn hold and vehicle tracking over a moving convoy (ceremony flypast).',
     animTitle: 'Towing · release drift',
     animDesc: 'Top view: the cable limits how tightly the aircraft may turn. Side view: the banner decelerates, sinks and drifts after release — the release point leads the drop zone.' };
   M.editor = new PointsEditor({ id: 'bn', min: 2, max: 30, names: true, tag: (i, n) => (i === n - 1 ? { cls: 'rel', text: 'DZ' } : { cls: i === 0 ? 's' : '', text: i + 1 }), defName: (i, n) => (i === n - 1 ? 'DZ' : defWp(i)), onChange: () => M.touch() });
-  M.editors = [M.editor]; M.geoTitle = 'Tow route · drop zone';
-  M.geoNote = 'The <b>last point is the drop zone</b>. The final leg sets the release course; the route is drawn with turns at the minimum allowed radius.';
-  M.defaultGeo = () => M.editor.set([{ name: 'WP1', lat: 11.95, lon: 100.10 }, { name: 'WP2', lat: 11.80, lon: 100.20 }, { name: 'WP3', lat: 11.62, lon: 100.06 }, { name: 'DZ', lat: 11.77, lon: 99.84 }], true);
+  /* Show time mode (ceremony flypast): a procedure-turn HOLD before the show, then VEHICLE TRACKING over a moving convoy — from the unit's "บินลากแผ่นผ้า" briefing slides */
+  M.hold = new PointsEditor({ id: 'bnh', title: 'Holding route (procedure turn) · A → B', min: 2, max: 2, names: true, noun: 'holding points', tag: (i) => ({ cls: i === 0 ? 's' : 'e', text: i === 0 ? 'A' : 'B' }), defName: i => (i === 0 ? 'Hold A' : 'Hold B'), onChange: () => M.touch() });
+  M.conv = new PointsEditor({ id: 'bnv', title: 'Convoy route · head → tail', min: 2, max: 30, names: true, noun: 'convoy route points', tag: rngTag('s', 'e'), defName: defWp, onChange: () => M.touch() });
+  M.editors = [M.editor, M.hold, M.conv]; M.geoTitle = 'Tow route · drop zone · show time';
+  M.geoNote = 'Drop mode: the <b>last point is the drop zone</b>; the final leg sets the release course. Show time mode: draw the <b>holding route A → B</b> and the <b>convoy route</b> (head → tail).';
+  M.defaultGeo = () => {
+    M.editor.set([{ name: 'WP1', lat: 11.95, lon: 100.10 }, { name: 'WP2', lat: 11.80, lon: 100.20 }, { name: 'WP3', lat: 11.62, lon: 100.06 }, { name: 'DZ', lat: 11.77, lon: 99.84 }], true);
+    M.hold.set([{ name: 'Hold A', lat: 11.790, lon: 99.783 }, { name: 'Hold B', lat: 11.815, lon: 99.788 }], true);
+    M.conv.set([{ name: 'Head', lat: 11.780, lon: 99.784 }, { name: 'WP2', lat: 11.800, lon: 99.787 }, { name: 'Tail', lat: 11.828, lon: 99.793 }], true);
+  };
+  M.mode = 'd';
+  M.activeEditors = () => (M.mode === 's' ? [M.hold, M.conv] : [M.editor]);
+  M.setMode = (val, m, init) => { M.mode = val; App.syncEditors(M); if (!init) setTimeout(() => { if (App.active === 'banner') App.fit(false); }, 120); };
+  const isS = r => r.mode === 's', notS = r => r.mode !== 's';
   M.sections = [
+    { t: 'Mission', open: true, fields: [
+      { k: 'mode', l: 'Mission', t: 'sel', v: 'd', wide: true, opts: [['d', 'Drop — fly the route and release the banner at the drop zone'], ['s', 'Show time — hold, then track the convoy (ceremony flypast)']], onset: (val, m, init) => { M.setMode(val, m, init); } }] },
+    { t: 'Show time · holding & tracking', open: true, show: isS, fields: [
+      { k: 'shAltH', l: 'Holding — expected altitude', u: 'ft', v: 700, min: 0, max: 5000, hint: 'briefing slide' },
+      { k: 'shAltS', l: 'Show time — expected altitude', u: 'ft', v: 500, min: 0, max: 5000, hint: 'briefing slide; SOP 300–500' },
+      { k: 'shAltMin', l: 'Minimum altitude', u: 'ft', v: 400, min: 0, max: 5000, hint: 'briefing slide' },
+      { k: 'shSide', l: 'Pattern turns', t: 'sel', v: 'L', wide: true, opts: [['L', 'Left'], ['R', 'Right']] },
+      { k: 'shRounds', l: 'Holding — rounds before show time', u: 'rounds', v: 6, min: 1, max: 60, hint: 'assumption' },
+      { k: 'shLeg', l: 'Vehicle tracking — pattern leg length', u: 'NM', v: 1.0, min: 0.2, max: 10, hint: 'assumption' },
+      { k: 'shRot', l: 'Vehicle tracking — pattern axis vs the convoy route', u: '°', v: 0, min: -90, max: 90, hint: 'slide 2 shows the ovals tilted' }],
+      note: 'The two briefing slides give only the <b>holding type, route and altitudes</b>. Leg length, rounds and the tilt of the tracking pattern are <b>assumptions — set the real values</b>. Turn radius comes from the tow limits (banner cable or bank limit), not from the slide.' },
+    { t: 'Convoy', open: true, show: isS, fields: [
+      { k: 'shVc', l: 'Convoy speed', u: 'km/h', v: 20, min: 1, max: 120 },
+      { k: 'shT0', l: 'Convoy start time (head leaves the first point)', t: 'time', v: '09:00', wide: true }],
+      note: 'Each lap the pattern is re-centred on where the convoy will be at the middle of that lap: the oval moves along the route by (convoy speed × lap time) per lap, as in slide 2. Lap time is calculated on the axis of the first route segment.' },
     { t: 'Aircraft (clean) & tow limits', open: true, fields: [
       { k: 'tasClean', l: 'Clean cruise TAS', u: 'kt', v: 125, min: 40, max: 400, hint: 'T.O. Fig 6-12' },
       { k: 'ffClean', l: 'Clean fuel flow', u: 'kg/h', v: 132, min: 1, max: 3000, hint: 'T.O. Fig 6-11' },
@@ -23745,7 +23771,7 @@ MODS.banner = (function () {
       { k: 'ratio', l: 'Min banner / aircraft turn ratio', u: '%', v: 85, min: 30, max: 98, hint: 'r_banner / r_aircraft' },
       { k: 'wd', l: 'Wind from', u: '° true', v: 260, min: 0, max: 360 },
       { k: 'ws', l: 'Wind speed', u: 'kt', v: 10, min: 0, max: 100 }] },
-    { t: 'Release & drop zone', fields: [
+    { t: 'Release & drop zone', show: notS, fields: [
       { k: 'relH', l: 'Release height AGL', u: 'ft', v: 150, min: 10, max: 2000, hint: 'SOP 100–200' },
       { k: 'sink', l: 'Banner sink rate', u: 'm/s', v: 5, min: 0.5, max: 50 },
       { k: 'tau', l: 'Forward-speed decay', u: 's', v: 1.5, min: 0.2, max: 20, hint: 'time const.' },
@@ -23753,6 +23779,96 @@ MODS.banner = (function () {
       { k: 'tdir', l: 'Pattern turns (animation)', t: 'sel', v: 'L', opts: [['L', 'Left'], ['R', 'Right']], wide: true }],
       note: 'SOP: release in an <b>open area beside the runway</b> at 100–200 ft and 70–90 kt, on the airborne crew member’s drop-pin command from the pilot. The drop-zone coordinates are blank in the SOP — mark the unit’s release area on the map. Sink rate and decay constant are banner-specific (2–3 × 12–15 m polyester) — measure them.' }
   ];
+
+  /* ---------------- Show time mode ---------------- */
+  /* Racetrack in a local frame (x along the axis, y to the left), starting at (0,0) on the first straight; s = +1 turns left, −1 right; 24 points per half-turn. */
+  function raceTrack(L, r, s) {
+    const out = [[0, 0], [L, 0]], n = 24;
+    for (let i = 1; i <= n; i++) { const f = -Math.PI / 2 + Math.PI * i / n; out.push([L + r * Math.cos(f), s * (r + r * Math.sin(f))]); }
+    out.push([0, 2 * r * s]);
+    for (let i = 1; i <= n; i++) { const f = Math.PI / 2 + Math.PI * i / n; out.push([r * Math.cos(f), s * (r + r * Math.sin(f))]); }
+    return out;
+  }
+  /* local → [lat, lon] about origin o, axis bearing th (deg true), shifted by (dx, dy) in the local frame */
+  function placeTrack(loc, o, th, dx, dy) {
+    const Fm = C.makeFrame(o[0], o[1]), sn = Math.sin(th * C.D2R), cs = Math.cos(th * C.D2R);
+    return loc.map(q => { const x = q[0] + dx, y = q[1] + dy; return Fm.toLL([x * sn - y * cs, x * cs + y * sn]); });
+  }
+  /* position and bearing at distance d (m) along a polyline of [lat, lon] */
+  function alongRoute(pts, cum, d) {
+    d = Math.max(0, Math.min(d, cum[cum.length - 1]));
+    let i = 0; while (i < pts.length - 2 && cum[i + 1] < d) i++;
+    const b = C.bearing(pts[i], pts[i + 1]);
+    return { pt: C.destination(pts[i], b, d - cum[i]), brg: b, seg: i };
+  }
+  function showCompute(v) {
+    const hp = M.hold.coords(), hn = M.hold.pts.map(p => p.name), cp = M.conv.coords(), cn = M.conv.pts.map(p => p.name), msgs = [], feats = [], K = [], tables = [];
+    const haveH = hp.length === 2, haveC = cp.length >= 2;
+    if (!haveH && !haveC) return { fc: EMPTY_FC(), empty: 'Show time mode: add the <b>holding route (A, B)</b> and the <b>convoy route</b> (at least two points) on the map.' };
+    const s = v.shSide === 'R' ? -1 : 1, tcH = haveH ? C.bearing(hp[0], hp[1]) : (C.bearing(cp[0], cp[1]));
+    const tow = C.towPerformance({ tasClean: v.tasClean, ffClean: v.ffClean, powerPct: v.powerPct, dragPct: v.dragPct, maxTowKias: v.maxTow, altFt: v.shAltS, bankLimit: v.bank, cableM: v.cable, minRatioPct: v.ratio, wd: v.wd, ws: v.ws, tc: tcH });
+    const r = tow.rMin, tTurn = tow.turnRatePerSec > 0 ? 180 / tow.turnRatePerSec : NaN, mmss = sec => C.fmtDuration(sec / 60);
+    const legSec = (lenM, tc) => { const wt = C.windTriangle(((tc % 360) + 360) % 360, tow.vTow, v.wd, v.ws); return wt.ok ? { sec: lenM / C.kt2ms(wt.gs), gs: wt.gs, th: wt.th, ok: true } : { ok: false, reason: wt.reason }; };
+    K.push({ k: 'Tow TAS', v: fmt(tow.vTow, 0), u: 'kt', cls: 'hi' }, { k: 'Min turn radius', v: Math.round(r), u: 'm' }, { k: 'Pattern width', v: Math.round(2 * r), u: 'm' }, { k: 'Limiting factor', v: tow.governs === 'banner' ? 'Banner' : 'Bank' });
+    if (!(tow.vTow > 0)) msgs.push(MSG('e', 'No towing speed is possible with these limits.'));
+    /* ---- 1 · holding (procedure turn) */
+    let holdSec = NaN;
+    if (haveH) {
+      const L = C.haversine(hp[0], hp[1]), l1 = legSec(L, tcH), l2 = legSec(L, tcH + 180);
+      if (!l1.ok || !l2.ok) msgs.push(MSG('e', 'Holding: ' + (l1.reason || l2.reason)));
+      else {
+        const lap = l1.sec + l2.sec + 2 * tTurn; holdSec = lap * v.shRounds;
+        feats.push(F.line(placeTrack(raceTrack(L, r, s), hp[0], tcH, 0, 0), { name: 'Holding pattern — procedure turn (×' + v.shRounds + ')', description: 'Inbound ' + pad3(tcH) + '° · ' + (s > 0 ? 'left' : 'right') + ' turns r ' + Math.round(r) + ' m · ' + v.shAltH + ' ft', folder: 'Holding', alt_m: C.ft2m(v.shAltH), stroke: '#3dd6f5', 'stroke-width': 3.5 }));
+        feats.push(F.pt(hp[0], { cls: 'ac', hdg: tcH, noExport: true, noFit: true, size: 40 }));
+        feats.push(F.pt(hp[0], { name: hn[0], folder: 'Holding', stroke: '#ffb020', noMap: true })); feats.push(F.pt(hp[1], { name: hn[1], folder: 'Holding', stroke: '#ffb020', noMap: true }));
+        feats.push(F.pt(C.destination(hp[0], tcH, L / 2), { cls: 'lbl', tone: 'cyan', label: 'HOLD ×' + v.shRounds, noExport: true }));
+        K.push({ k: 'Hold lap', v: mmss(lap), cls: 'hi' }, { k: 'Hold leg', v: fmt(L / 1000, 2), u: 'km' }, { k: 'Hold · ' + v.shRounds + ' rounds', v: mmss(holdSec) });
+        tables.push({ title: 'Holding — procedure turn (one round)', cols: [{ h: 'PART', k: 'p' }, { h: 'TRACK', k: 'tc' }, { h: 'TH', k: 'th' }, { h: 'GS kt', k: 'gs' }, { h: 'DIST m', k: 'd' }, { h: 'TIME', k: 't' }], rows: [
+          { p: 'Inbound leg ' + hn[0] + ' → ' + hn[1], tc: deg3(tcH), th: deg3(l1.th), gs: fmt(l1.gs, 0), d: Math.round(L), t: mmss(l1.sec) },
+          { p: s > 0 ? 'Turn left 180°' : 'Turn right 180°', tc: '—', th: '—', gs: '—', d: Math.round(Math.PI * r), t: mmss(tTurn) },
+          { p: 'Outbound leg (offset ' + Math.round(2 * r) + ' m)', tc: deg3(tcH + 180), th: deg3(l2.th), gs: fmt(l2.gs, 0), d: Math.round(L), t: mmss(l2.sec) },
+          { p: s > 0 ? 'Turn left 180°' : 'Turn right 180°', tc: '—', th: '—', gs: '—', d: Math.round(Math.PI * r), t: mmss(tTurn) }],
+          foot: { p: 'Σ one round', d: Math.round(2 * L + 2 * Math.PI * r), t: mmss(lap) } });
+        if (L < 2 * r) msgs.push(MSG('i', 'The holding legs (' + Math.round(L) + ' m) are shorter than the pattern width (' + Math.round(2 * r) + ' m) — the pattern is nearly round.'));
+      }
+    }
+    /* ---- 2 · vehicle tracking */
+    if (haveC) {
+      const cum = [0]; for (let i = 1; i < cp.length; i++) cum.push(cum[i - 1] + C.haversine(cp[i - 1], cp[i]));
+      const Ltot = cum[cum.length - 1], vc = v.shVc / 3.6, Tc = Ltot / vc, Lm = v.shLeg * 1852, b0 = C.bearing(cp[0], cp[1]) + v.shRot;
+      const t1 = legSec(Lm, b0), t2 = legSec(Lm, b0 + 180);
+      feats.push(F.line(cp, { name: 'Convoy route', description: 'Head → tail, ' + fmt(Ltot / 1000, 2) + ' km at ' + v.shVc + ' km/h', folder: 'Convoy', stroke: '#ffb020', 'stroke-width': 4, alt_m: 0 }));
+      cp.forEach((q, i) => feats.push(F.pt(q, { name: cn[i], folder: 'Convoy', stroke: '#ffb020', noMap: true })));
+      if (!t1.ok || !t2.ok) msgs.push(MSG('e', 'Vehicle tracking: ' + (t1.reason || t2.reason)));
+      else {
+        const T = t1.sec + t2.sec + 2 * tTurn, nLap = Math.max(1, Math.min(200, Math.ceil(Tc / T))), rows = [], t0 = v.shT0;
+        for (let k = 0; k < nLap; k++) {
+          const dK = vc * (k + 0.5) * T, a = alongRoute(cp, cum, dK), th = a.brg + v.shRot;
+          feats.push(F.line(placeTrack(raceTrack(Lm, r, s), a.pt, th, -Lm / 2, -s * r), { name: 'Tracking lap ' + (k + 1), description: 'Centre ' + fmt(Math.min(dK, Ltot) / 1000, 2) + ' km along the convoy route · axis ' + pad3(th) + '°', folder: 'Vehicle tracking', alt_m: C.ft2m(v.shAltS), stroke: k % 2 ? '#7fe7ff' : '#3dd6f5', 'stroke-width': 2.5 }));
+          rows.push({ lap: k + 1, t: mmss(k * T), clk: Number.isFinite(t0) ? C.fmtClock(t0 + (k * T) / 60) : '—', at: fmt(Math.min(dK, Ltot) / 1000, 2), ax: deg3(th) });
+        }
+        K.push({ k: 'Tracking lap', v: mmss(T), cls: 'hi' }, { k: 'Laps to cover the convoy', v: nLap }, { k: 'Convoy time', v: mmss(Tc) }, { k: 'Convoy route', v: fmt(Ltot / 1000, 2), u: 'km' }, { k: 'Pattern advance / lap', v: Math.round(vc * T), u: 'm' });
+        tables.push({ title: 'Vehicle tracking — laps', cols: [{ h: 'LAP', k: 'lap' }, { h: 'T+ from convoy start', k: 't' }, { h: 'CLOCK', k: 'clk' }, { h: 'CENTRE ON ROUTE km', k: 'at' }, { h: 'AXIS', k: 'ax' }], rows, foot: { lap: 'Σ', t: mmss(nLap * T) } });
+        if (Ltot < 1) msgs.push(MSG('e', 'The convoy route has no length.'));
+        if (T * vc > Lm) msgs.push(MSG('w', 'The convoy moves ' + Math.round(vc * T) + ' m during one lap, more than the pattern leg (' + Math.round(Lm) + ' m): the convoy leaves the pattern between laps — lengthen the leg or slow the convoy.'));
+        if (Lm < 2 * r) msgs.push(MSG('i', 'The pattern leg (' + Math.round(Lm) + ' m) is shorter than its width (' + Math.round(2 * r) + ' m).'));
+      }
+    }
+    /* ---- altitude and SOP checks */
+    const hasAny = Number.isFinite(v.shAltMin) && v.shAltMin > 0;
+    if (hasAny && v.shAltH < v.shAltMin) msgs.push(MSG('w', 'Holding altitude ' + v.shAltH + ' ft is below the minimum ' + v.shAltMin + ' ft.'));
+    if (hasAny && v.shAltS < v.shAltMin) msgs.push(MSG('w', 'Show-time altitude ' + v.shAltS + ' ft is below the minimum ' + v.shAltMin + ' ft.'));
+    if (v.shAltS < 300 || v.shAltS > 500) msgs.push(MSG('w', 'Show-time altitude ' + v.shAltS + ' ft AGL is outside the SOP flypast band 300–500 ft; check obstacles around the ceremony area (SOP 4.3.9).'));
+    const iasTow = C.tas2ias(tow.vTow, v.shAltS);
+    if (iasTow < 70 - 0.5 || iasTow > 90 + 0.5) msgs.push(MSG('w', 'Towing speed is ' + fmt(iasTow, 0) + ' KIAS; the SOP holds 70–90 kt from take-off to level-off' + (iasTow < 70 ? ' — the drag assumption leaves too little power for 70 kt.' : '.')));
+    msgs.push(MSG('i', 'Minimum turn radius ' + Math.round(r) + ' m — set by the ' + (tow.governs === 'banner' ? 'banner (cable ' + v.cable + ' m, ratio ≥ ' + v.ratio + ' %)' : v.bank + '° bank limit') + '. Turn time is calculated at the tow turn rate (' + fmt(tow.turnRatePerSec, 2) + '°/s); the ground track in the turns is drawn without wind drift.'));
+    msgs.push(MSG('i', 'Show time is not a drop: the banner stays on the tow line. Before each flight: weight & balance from Flight Manual Appendix A (SOP 4.2.1 b); if the banner must be released, the airborne crew member cuts the rope with the knife (SOP 4.4).'));
+    return {
+      fc: F.fc(feats), name: 'Show time — banner towing', description: 'Procedure-turn hold and vehicle tracking over a convoy; tow TAS ' + fmt(tow.vTow, 0) + ' kt, turn radius ' + Math.round(r) + ' m.',
+      kpis: K, msgs, tables, animTitle: 'Towing · release drift (Drop mode only)', animDesc: 'Show time has no animation: the banner is not released. The picture on the right belongs to the Drop mission — switch the Mission field to Drop to use it.',
+      legend: { items: [['#3dd6f5', 'Holding / tracking pattern'], ['#ffb020', 'Convoy route']], wind: { dir: v.wd, spd: v.ws } }
+    };
+  }
   /* Route filleted with arcs of radius r; checks that straight legs are long enough. */
   function fillet(pts, r) {
     const n = pts.length, Fm = C.makeFrame(pts[0][0], pts[0][1]), P = pts.map(Fm.toXY), LL = q => Fm.toLL(q);
@@ -23777,6 +23893,7 @@ MODS.banner = (function () {
     return { path, V, L, legNeed, legBad, flown, Fm, P, U };
   }
   M.compute = function (v) {
+    if (v.mode === 's') return showCompute(v);
     const pts = M.editor.coords(), names = M.editor.pts.map(p => p.name);
     const blank = { ok: false, reason: 'Define a route first', rMinM: 100, rLabel: '', cableM: v.cable, ratioMin: v.ratio / 100, dir: v.tdir, leadM: 0, offsetM: 0, heightM: C.ft2m(v.relH), fallSec: 1, sinkMps: v.sink, tau: v.tau, tasKt: 1, gsAlongMps: 1, windAlongMps: 0, cosWca: 1, windTxt: '', bankTxt: '' };
     if (pts.length < 2) return { fc: EMPTY_FC(), empty: 'Add <b>at least two points</b>; the last one is the <b>drop zone</b>.', anim: { id: 'banner', params: blank } };
