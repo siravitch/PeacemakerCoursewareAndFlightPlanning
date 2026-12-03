@@ -23750,8 +23750,10 @@ MODS.banner = (function () {
       { k: 'shSide', l: 'Pattern turns', t: 'sel', v: 'L', wide: true, opts: [['L', 'Left'], ['R', 'Right']] },
       { k: 'shRounds', l: 'Holding — rounds before show time', u: 'rounds', v: 6, min: 1, max: 60, hint: 'assumption' },
       { k: 'shLeg', l: 'Vehicle tracking — pattern leg length', u: 'NM', v: 1.0, min: 0.2, max: 10, hint: 'assumption' },
-      { k: 'shRot', l: 'Vehicle tracking — pattern axis vs the convoy route', u: '°', v: 0, min: -90, max: 90, hint: 'slide 2 shows the ovals tilted' }],
-      note: 'The two briefing slides give only the <b>holding type, route and altitudes</b>. Leg length, rounds and the tilt of the tracking pattern are <b>assumptions — set the real values</b>. Turn radius comes from the tow limits (banner cable or bank limit), not from the slide.' },
+      { k: 'shAx', l: 'Vehicle tracking — pattern direction', t: 'sel', v: 'p', wide: true, opts: [['p', 'Parallel to the convoy route'], ['x', 'Perpendicular to the convoy route'], ['h', 'Fixed heading (set below) — e.g. to keep clear of terrain']] },
+      { k: 'shRot', l: 'Vehicle tracking — extra tilt of the axis', u: '°', v: 0, min: -90, max: 90, hint: 'slide 2 shows the ovals tilted', show: r => r.shAx !== 'h' },
+      { k: 'shHdg', l: 'Vehicle tracking — heading of the pattern legs', u: '° true', v: 0, min: 0, max: 360, hint: 'first straight leg; the pattern stays on this axis on every lap', show: r => r.shAx === 'h' }],
+      note: 'The two briefing slides give only the <b>holding type, route and altitudes</b>. Leg length, rounds and the direction of the tracking pattern are <b>assumptions — set the real values</b>. Turn radius comes from the tow limits (banner cable or bank limit), not from the slide.' },
     { t: 'Convoy', open: true, show: isS, fields: [
       { k: 'shVc', l: 'Convoy speed', u: 'km/h', v: 20, min: 1, max: 120 },
       { k: 'shT0', l: 'Convoy start time (head leaves the first point)', t: 'time', v: '09:00', wide: true }],
@@ -23835,7 +23837,7 @@ MODS.banner = (function () {
     /* ---- 2 · vehicle tracking */
     if (haveC) {
       const cum = [0]; for (let i = 1; i < cp.length; i++) cum.push(cum[i - 1] + C.haversine(cp[i - 1], cp[i]));
-      const Ltot = cum[cum.length - 1], vc = v.shVc / 3.6, Tc = Ltot / vc, Lm = v.shLeg * 1852, b0 = C.bearing(cp[0], cp[1]) + v.shRot;
+      const Ltot = cum[cum.length - 1], vc = v.shVc / 3.6, Tc = Ltot / vc, Lm = v.shLeg * 1852, b01 = C.bearing(cp[0], cp[1]), axOf = brg => (v.shAx === 'h' ? v.shHdg : brg + (v.shAx === 'x' ? 90 : 0) + v.shRot), b0 = axOf(b01), axName = v.shAx === 'h' ? 'fixed heading' : v.shAx === 'x' ? 'perpendicular to the route' : 'parallel to the route';
       const t1 = legSec(Lm, b0), t2 = legSec(Lm, b0 + 180);
       feats.push(F.line(cp, { name: 'Convoy route', description: 'Head → tail, ' + fmt(Ltot / 1000, 2) + ' km at ' + v.shVc + ' km/h', folder: 'Convoy', stroke: '#ffb020', 'stroke-width': 4, alt_m: 0 }));
       cp.forEach((q, i) => feats.push(F.pt(q, { name: cn[i], folder: 'Convoy', stroke: '#ffb020', noMap: true })));
@@ -23843,14 +23845,15 @@ MODS.banner = (function () {
       else {
         const T = t1.sec + t2.sec + 2 * tTurn, nLap = Math.max(1, Math.min(200, Math.ceil(Tc / T))), rows = [], t0 = v.shT0;
         for (let k = 0; k < nLap; k++) {
-          const dK = vc * (k + 0.5) * T, a = alongRoute(cp, cum, dK), th = a.brg + v.shRot;
-          feats.push(F.line(placeTrack(raceTrack(Lm, r, s), a.pt, th, -Lm / 2, -s * r), { name: 'Tracking lap ' + (k + 1), description: 'Centre ' + fmt(Math.min(dK, Ltot) / 1000, 2) + ' km along the convoy route · axis ' + pad3(th) + '°', folder: 'Vehicle tracking', alt_m: C.ft2m(v.shAltS), stroke: k % 2 ? '#7fe7ff' : '#3dd6f5', 'stroke-width': 2.5 }));
+          const dK = vc * (k + 0.5) * T, a = alongRoute(cp, cum, dK), th = axOf(a.brg);
+          feats.push(F.line(placeTrack(raceTrack(Lm, r, s), a.pt, th, -Lm / 2, -s * r), { name: 'Tracking lap ' + (k + 1), description: 'Centre ' + fmt(Math.min(dK, Ltot) / 1000, 2) + ' km along the convoy route · axis ' + pad3(th) + '° (' + axName + ')', folder: 'Vehicle tracking', alt_m: C.ft2m(v.shAltS), stroke: k % 2 ? '#7fe7ff' : '#3dd6f5', 'stroke-width': 2.5 }));
           rows.push({ lap: k + 1, t: mmss(k * T), clk: Number.isFinite(t0) ? C.fmtClock(t0 + (k * T) / 60) : '—', at: fmt(Math.min(dK, Ltot) / 1000, 2), ax: deg3(th) });
         }
         K.push({ k: 'Tracking lap', v: mmss(T), cls: 'hi' }, { k: 'Laps to cover the convoy', v: nLap }, { k: 'Convoy time', v: mmss(Tc) }, { k: 'Convoy route', v: fmt(Ltot / 1000, 2), u: 'km' }, { k: 'Pattern advance / lap', v: Math.round(vc * T), u: 'm' });
         tables.push({ title: 'Vehicle tracking — laps', cols: [{ h: 'LAP', k: 'lap' }, { h: 'T+ from convoy start', k: 't' }, { h: 'CLOCK', k: 'clk' }, { h: 'CENTRE ON ROUTE km', k: 'at' }, { h: 'AXIS', k: 'ax' }], rows, foot: { lap: 'Σ', t: mmss(nLap * T) } });
         if (Ltot < 1) msgs.push(MSG('e', 'The convoy route has no length.'));
-        if (T * vc > Lm) msgs.push(MSG('w', 'The convoy moves ' + Math.round(vc * T) + ' m during one lap, more than the pattern leg (' + Math.round(Lm) + ' m): the convoy leaves the pattern between laps — lengthen the leg or slow the convoy.'));
+        const phi = (b0 - b01) * C.D2R, ext = Lm * Math.abs(Math.cos(phi)) + 2 * r * Math.abs(Math.sin(phi));
+        if (T * vc > ext) msgs.push(MSG('w', 'The convoy moves ' + Math.round(vc * T) + ' m during one lap, more than the length of the pattern along the route (' + Math.round(ext) + ' m): the convoy leaves the pattern between laps — lengthen the leg, turn the pattern along the route or slow the convoy.'));
         if (Lm < 2 * r) msgs.push(MSG('i', 'The pattern leg (' + Math.round(Lm) + ' m) is shorter than its width (' + Math.round(2 * r) + ' m).'));
       }
     }
