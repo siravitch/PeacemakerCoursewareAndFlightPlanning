@@ -33915,14 +33915,23 @@ const MC = (function () {
        LOG = typed flight time, else the logged hours of the chosen sortie code; LANDING = take-off + LOG (else the ETA from Navigation) — neither is typed on its own */
     const ord = ['step', 'start', 'taxi', 'takeoff'], t0 = parseT(s.tt), bi = ord.indexOf(s.tk) >= 0 ? ord.indexOf(s.tk) : 3;
     const etd = X.nav && X.nav.v ? parseT(X.nav.v.etd) : null, base = t0 != null ? t0 : etd, ai = t0 != null ? bi : 3, t = {};
-    if (base != null) ord.forEach((k, i) => { t[k] = base + (i - ai) * 10; });
-    ord.forEach(k => { R[k] = { v: t[k] != null ? fmtT(t[k]) : '', own: k === ord[ai] && t0 != null ? 1 : 0 }; });
+    /* every box can also be typed on its own (f.cstep … f.clanding): a typed time wins, and the boxes around it are still 10 min apart from the nearest known time (typed box or the anchor) unless typed too */
+    const ov = ord.map(k => parseT(f['c' + k])), kn = [];
+    ord.forEach((k, i) => { if (ov[i] != null) kn.push([i, ov[i]]); });
+    if (base != null && ov[ai] == null) kn.push([ai, base]);
+    ord.forEach((k, i) => {
+      let w = ov[i];
+      if (w == null && kn.length) { const b = kn.slice().sort((x, y) => Math.abs(x[0] - i) - Math.abs(y[0] - i) || ((x[0] === ai ? 0 : 1) - (y[0] === ai ? 0 : 1)))[0]; w = b[1] + (i - b[0]) * 10; }
+      t[k] = w;
+    });
+    ord.forEach((k, i) => { R[k] = { v: t[k] != null ? fmtT(t[k]) : '', own: ov[i] != null || (i === ai && t0 != null) ? 1 : 0 }; });
     R.etdSrc = t0 == null && etd != null;
     const hr = c => { for (const g of SORT.groups || []) for (const i of g.i) if (i[0] === c) { const m = /\/\s*([๐-๙0-9]+(?:[.,][๐-๙0-9]+)?)/.exec(i[3] || ''); if (m) { const n = num(m[1].replace(/[๐-๙]/g, d => '๐๑๒๓๔๕๖๗๘๙'.indexOf(d))); if (fin(n)) return n; } } return NaN; };
     const sh = [f.sort1, f.sort2].map(x => hr(String(x == null ? '' : x).trim())).filter(fin)[0];
     const lgT = num(s.lg), dur = fin(lgT) ? lgT : fin(sh) ? sh : NaN, eta = X.nav && X.nav.foot && X.nav.foot.eta ? parseT(String(X.nav.foot.eta).replace(/[^0-9:.]/g, '').slice(0, 5)) : null;
     R.logSrc = fin(lgT) ? 'typed' : fin(sh) ? 'sortie' : '';
-    R.landing = { v: t.takeoff != null && fin(dur) ? fmtT(t.takeoff + dur * 60) : eta != null ? fmtT(eta) : '', own: 0 };
+    const ldT = parseT(f.clanding);
+    R.landing = { v: ldT != null ? fmtT(ldT) : t.takeoff != null && fin(dur) ? fmtT(t.takeoff + dur * 60) : eta != null && (t.takeoff == null || eta > t.takeoff) ? fmtT(eta) : '', own: ldT != null ? 1 : 0 };
     R.log = { v: fin(dur) ? trimN(dur, 2) : '', own: fin(lgT) ? 1 : 0 };
     put('callsign', bc.callsign || ''); put('area', bc.area || ''); put('mission', bc.symbol || '');
     R.sorties = [f.sort1, f.sort2].map(x => String(x == null ? '' : x).trim()).filter(Boolean);                       // sortie codes (รหัสเที่ยว): own + instructor
@@ -34364,8 +34373,9 @@ const MC = (function () {
           fld('เวลานี้คือของ', sel(s, 'tk', [['takeoff', 'TAKEOFF'], ['step', 'STEP'], ['start', 'START'], ['taxi', 'TAXI']])),
           fld('LOG · เวลาบิน (ชม.)', reg(tin(s, 'lg', '', { inputmode: 'decimal', maxlength: 5 }), r => r.log.v || '')),
           fld('หน่วยน้ำมัน', sel(s, 'fu', [['gal', 'gal'], ['kg', 'kg'], ['lb', 'lb']]))]),
+        h('div', { class: 'mcd-g4', style: 'grid-template-columns:repeat(5,minmax(0,1fr))' }, [['step', 'STEP'], ['start', 'START'], ['taxi', 'TAXI'], ['takeoff', 'TAKEOFF'], ['landing', 'LANDING']].map(q => fld(q[1], reg(tin(f, 'c' + q[0], '', { inputmode: 'numeric', maxlength: 5 }), r => r[q[0]].v)))),
         h('p', { class: 'mcd-note mcd-clk' }, reg(document.createElement('span'), r => r.takeoff.v ? 'STEP ' + r.step.v + ' → START ' + r.start.v + ' → TAXI ' + r.taxi.v + ' → TAKEOFF ' + r.takeoff.v + (r.landing.v ? ' → LANDING ' + r.landing.v : '') + (r.log.v ? ' · LOG ' + r.log.v + ' ชม.' : '') : 'ยังไม่มีเวลา — กรอกเวลาด้านบน หรือใส่ ETD ใน Navigation')),
-        note('กรอกเวลาเดียว (เช่น 0900) แล้วเลือกว่าเป็นเวลาของ STEP / START / TAXI / TAKEOFF ช่องอื่นเลื่อนตามกันครั้งละ 10 นาที · LANDING = TAKEOFF + LOG · LOG ดึงจากชั่วโมงบินของรหัสเที่ยวที่เลือกด้านบนอัตโนมัติ (พิมพ์ทับได้ เช่น 1.3) · ถ้าไม่กรอกเวลาเลยจะใช้ ETD จาก Navigation'),
+        note('กรอกเวลาเดียว (เช่น 0900) แล้วเลือกว่าเป็นเวลาของ STEP / START / TAXI / TAKEOFF โปรแกรมคำนวณช่องอื่นให้ห่างกันครั้งละ 10 นาที และแสดงเป็นตัวอักษรสีจางในกล่อง STEP / START / TAXI / TAKEOFF / LANDING · อยากเปลี่ยนช่องไหน พิมพ์ทับในกล่องนั้นได้เลย (เช่น 0905) ช่องที่พิมพ์เองจะชนะ ช่องข้างเคียงที่ไม่ได้พิมพ์จะนับต่อจากเวลานั้นห่างกัน 10 นาที · ลบที่พิมพ์ทิ้งเพื่อกลับไปใช้ค่าคำนวณ · LANDING = TAKEOFF + LOG · LOG ดึงจากชั่วโมงบินของรหัสเที่ยวที่เลือกด้านบนอัตโนมัติ (พิมพ์ทับได้ เช่น 1.3) · ถ้าไม่กรอกเวลาเลยจะใช้ ETD จาก Navigation'),
         h('div', { class: 'mcd-g4' }, [ft('fuel', 'FUEL LOAD'), ft('bingo', 'BINGO'), ft('joker', 'JOKER')]),
         fld('AIRWORK', reg(tin(f, 'airwork', ''), r => r.airwork.v)),
         fld('METAR', metarBox(f, B))
