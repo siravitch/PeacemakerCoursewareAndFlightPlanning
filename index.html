@@ -2403,6 +2403,7 @@ html[data-brf="1"] body{background:radial-gradient(1400px 800px at 15% -10%,#122
 .brs-ed{display:flex;flex-direction:column;gap:10px;min-width:0}
 .brs-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .brs-cols{display:grid;grid-template-columns:280px minmax(0,1fr);gap:12px;align-items:start;min-width:0}
+.brs-topics{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}.brs-tl{font-size:11.5px;color:var(--mute)}.brs-tchip{background:#0b1117;border:1px solid var(--line2);color:var(--ink);border-radius:999px;padding:3px 10px;font-size:11.5px;cursor:pointer}.brs-tchip:hover{border-color:#ffb02088}.brs-tchip.on{background:#ffb02022;border-color:#ffb020}.brs-tchip.ghost{border-style:dashed;color:var(--mute)}
 .brs-side2{border:1px solid var(--line2);border-radius:10px;background:var(--panel);padding:8px;max-height:calc(100vh - 190px);overflow:auto;position:sticky;top:0}
 .brs-list2{display:flex;flex-direction:column;gap:2px}
 .brs-li{display:flex;align-items:center;gap:6px;border-radius:7px;padding:1px 4px}
@@ -31232,11 +31233,11 @@ const BRIEF_SLIDES = function (C) {
 
   /* ---------------- state ---------------- */
   const dflt = () => ({ v: 1, i: 0, title: 'Pre-Flight Briefing', briefer: '', date: '', roll: [{ n: '', r: 'pilot' }, { n: '', r: 'co-pilot' }], emerg: [], prim: null, more: [], alt: { k: 'na' }, objMode: 'train', objTxt: '', prof: null,
-    txt: {}, img: {}, aw: {}, card: {}, radio: null, radioNote: '*** UHF : 255.8\nEmergency : 121.5 / 243.0', areas: null, extra: [], off: {}, nz: {}, pull: { nav: true, wb: true, fuel: true, perf: true, mc: true } });
+    txt: {}, img: {}, aw: {}, card: {}, radio: null, radioNote: '*** UHF : 255.8\nEmergency : 121.5 / 243.0', areas: null, extra: [], off: {}, nz: {}, tp: {}, pull: { nav: true, wb: true, fuel: true, perf: true, mc: true } });
   let S = dflt(), loaded = false;
   const isSp = p => p && typeof p.k === 'string' && p.k.indexOf('sp:') === 0;
   const legacy = () => { if (isSp(S.prim)) S.prim = null; if (isSp(S.alt)) S.alt = null; if (S.more) S.more = S.more.filter(m => !isSp(m)); };   // older saves copied the ticked special missions into the sortie lines: they are topic sets, not the sortie
-  const load = () => { loaded = true; try { const j = JSON.parse(localStorage.getItem(KEY)); if (j && j.v === 1) { S = Object.assign(dflt(), j); S.pull = Object.assign(dflt().pull, j.pull || {}); } } catch (e) { /* ignore */ } legacy(); };
+  const load = () => { loaded = true; try { const j = JSON.parse(localStorage.getItem(KEY)); if (j && j.v === 1) { S = Object.assign(dflt(), j); S.pull = Object.assign(dflt().pull, j.pull || {}); S.tp = j.tp || {}; } } catch (e) { /* ignore */ } legacy(); };
   let saveErr = false;
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); saveErr = false; } catch (e) { if (!saveErr && typeof toast === 'function') toast('บันทึกไม่ได้ — พื้นที่เก็บข้อมูลเต็ม (ลดจำนวนรูปภาพ)', 'err'); saveErr = true; } };
   const radio = () => S.radio || (S.radio = RADIO0.map(x => Object.assign({}, x)));
@@ -31349,7 +31350,7 @@ const BRIEF_SLIDES = function (C) {
   const head = (no, title) => { const t = (no ? no + '. ' : '') + title, e = E('brs-head', 'div', t), fs = Math.max(30, Math.min(46, Math.floor(930 / (t.length * 0.7)))); if (fs < 46) e.style.fontSize = fs + 'px'; return e; };   // long titles shrink so they stay clear of the two crests
 
   /* ---------------- the deck: ordered list of slide definitions ---------------- */
-  function deck() {
+  function deckAll() {
     const D0 = [];
     D0.push({ id: 'title', name: 'Pre-Flight Briefing', ed: edTitle, draw: drawTitle, plain: 1 });
     D0.push({ id: 'roll', name: '1. ROLL CALL', ed: edRoll, draw: drawRoll });
@@ -31380,6 +31381,29 @@ const BRIEF_SLIDES = function (C) {
     D0.push({ id: 'qs', name: '27. QUESTION & SUGGESTION', ed: p => p.append(E('brs-fine', 'p', 'สไลด์ปิดท้าย — ไม่มีข้อมูลให้กรอก')), draw: st => st.append(head('27', 'QUESTION & SUGGESTION'), E('brs-big', 'div', 'Question & Suggestion')), plain: 1 });
     return D0;
   }
+  /* ---- briefing topics: ticked on the Briefing front page. A topic left unticked has no slides here (the pilot builds it in his own PowerPoint). Cover + closing slide are always kept. ---- */
+  const TOPICS = [
+    { k: 'roll', en: 'Roll Call', th: 'เรียกชื่อ / ผู้เข้าร่วม', how: 'กรอกชื่อผู้เข้าร่วม (ดึงรายชื่อจากแท็บ W&B ได้)', t: d => d.id === 'roll' },
+    { k: 'time', en: 'Time Hack', th: 'ซิงค์เวลา', how: 'นาฬิกาสด เวลาไทย — ไม่ต้องกรอก', t: d => d.id === 'time' },
+    { k: 'emg', en: 'Emergency of Mission', th: 'เหตุฉุกเฉินของภารกิจ', how: 'เลือกหัวข้อ Emergency จาก Courseware', t: d => d.id === 'emg' },
+    { k: 'mission', en: 'Mission · Objective · Overview', th: 'ภารกิจ วัตถุประสงค์ ภาพรวม', how: 'เลือกภารกิจหลัก/สำรอง, Objective, Mission overview', t: d => /^(prim|obj\d*|objs\d+|ovw)$/.test(d.id) },
+    { k: 'notam', en: 'NOTAM', th: '5.2 NOTAMs', how: 'อัปโหลดไฟล์ PIB (PDF จาก SOFIA / ข้อความ) → แยกตามสนาม แปลไทย วาดแผนที่', t: d => d.tp === 'notam' },
+    { k: 'weather', en: 'Weather', th: '5.4 สภาพอากาศ', how: 'ดึง METAR / TAF ของสถานีที่เลือกจากเว็บกองทัพอากาศ หรือพิมพ์เอง', t: d => d.id === 'prm4' },
+    { k: 'bird', en: 'Bird / Wildlife', th: '5.3 นกและสัตว์ป่า', how: 'วางรูปจาก RTAF Bird Map', t: d => d.id === 'prm3' },
+    { k: 'prem', en: 'Special Instruction · Intelligence', th: '5.1 / 5.5 ข้อกำหนดพิเศษ ข่าวกรอง', how: 'พิมพ์ข้อความ', t: d => d.id === 'prm1' || d.id === 'prm5' },
+    { k: 'mcard', en: 'Mission Card', th: '6. บัตรภารกิจ', how: 'ดึงจากแท็บ Mission Card · Navigation · W&B', t: d => /^mc\d$/.test(d.id) },
+    { k: 'radio', en: 'Radio', th: '7. ความถี่วิทยุ', how: 'ความถี่ / ข้อมูลสนาม', t: d => d.id === 'rad' },
+    { k: 'ground', en: 'Ground → Enroute procedures', th: '8–16 ภาคพื้น ถึง ระหว่างทาง', how: 'ตามคู่มือ (แก้ข้อความได้)', t: d => /^(gnd|eng|aft|taxi|bto|tko|atk|dep|enr)$/.test(d.id) },
+    { k: 'area', en: 'Target / Operating Area', th: '17. พื้นที่ปฏิบัติการ', how: 'ชื่อพื้นที่ ขอบเขต ความสูง', t: d => /^area\d+$/.test(d.id) },
+    { k: 'airwork', en: 'Mission Profile · AIRWORKS', th: '18. โปรไฟล์ภารกิจ', how: 'ดึงแผนจากแท็บของภารกิจ (เช่น Tactical)', t: d => d.id === 'mp' || /^(mpt|mps|mpm|aw)\d/.test(d.id) },
+    { k: 'recov', en: 'Contingency → Aircrew emergency', th: '19–26 แผนฉุกเฉิน ลงจอด ถึงจบภารกิจ', how: 'ตามคู่มือ (แก้ข้อความได้)', t: d => /^(con1|con2|rec|tpl|lem|alnd|pf|ckp|aem)$/.test(d.id) },
+    { k: 'extra', en: 'Extra slides', th: 'สไลด์เพิ่มเติมที่เพิ่มเอง', how: 'สไลด์ที่กด ＋ เพิ่มเอง', t: d => /^x\d+$/.test(d.id) }
+  ];
+  const topicOf = d => (TOPICS.find(q => q.t(d)) || {}).k || null;
+  const topicOn = k => !k || !S.tp || S.tp[k] !== 0;
+  function deck() { return deckAll().filter(d => topicOn(topicOf(d))); }
+  const topicList = () => { if (!loaded) load(); const all = deckAll(); return TOPICS.map(q => ({ k: q.k, en: q.en, th: q.th, how: q.how, on: topicOn(q.k), n: all.filter(d => topicOf(d) === q.k).length })); };
+  const topicSet = (k, on) => { if (!loaded) load(); if (on) delete S.tp[k]; else S.tp[k] = 0; save(); };
   const txtSlide = d => ({ id: d.id, name: d.no + '. ' + d.title + ' — ' + (txtOf(d).split('\n')[0] || '').slice(0, 34), ed: (p, rd) => edTxt(p, d, rd), draw: st => drawTxt(st, d) });
 
   /* ---- slide: title ---- */
@@ -31654,12 +31678,12 @@ const BRIEF_SLIDES = function (C) {
   const ntStamp = N => { const s = N && N.state(); if (!s) return ''; const t = new Date((s.hdr && s.hdr.issue != null ? s.hdr.issue : s.at) + 7 * 3600000); return t.getUTCDate() + ' ' + THM[t.getUTCMonth()] + ' ' + String(t.getUTCFullYear() + 543).slice(2) + ', ' + p2(t.getUTCHours()) + p2(t.getUTCMinutes()); };
   function ntSlides() {
     const N = NTM(), out = [], cnt = N ? N.items().length : 0;
-    out.push({ id: 'nt', name: '5.2 NOTAMs' + (cnt ? ' · ' + cnt + ' รายการ' : ' (ยังไม่ได้นำเข้า)'), ed: edNtCover, draw: drawNtCover });
+    out.push({ id: 'nt', tp: 'notam', name: '5.2 NOTAMs' + (cnt ? ' · ' + cnt + ' รายการ' : ' (ยังไม่ได้นำเข้า)'), ed: edNtCover, draw: drawNtCover });
     if (!N || !N.state()) return out;
     N.groups().forEach(g => {
       const lab = g.apt || 'EN-ROUTE';
-      out.push({ id: 'ntg_' + (g.apt || 'ENR'), name: '5.2 NOTAM · ' + lab + (g.apt && g.name ? ' (' + g.name + ')' : ''), ed: (p, rd) => edNtGroup(p, g, rd), draw: st => drawNtGroup(st, g) });
-      g.items.forEach(it => out.push({ id: N.slideId(it), name: '5.2 NOTAM · ' + lab + ' · ' + it.num, ed: (p, rd) => edNtItem(p, it, g, rd), draw: st => drawNtItem(st, it, g) }));
+      out.push({ id: 'ntg_' + (g.apt || 'ENR'), tp: 'notam', name: '5.2 NOTAM · ' + lab + (g.apt && g.name ? ' (' + g.name + ')' : ''), ed: (p, rd) => edNtGroup(p, g, rd), draw: st => drawNtGroup(st, g) });
+      g.items.forEach(it => out.push({ id: N.slideId(it), tp: 'notam', name: '5.2 NOTAM · ' + lab + ' · ' + it.num, ed: (p, rd) => edNtItem(p, it, g, rd), draw: st => drawNtItem(st, it, g) }));
     });
     return out;
   }
@@ -32090,13 +32114,21 @@ const BRIEF_SLIDES = function (C) {
   }
   function fitSlide(cv) { const b = cv.querySelector('.brs-body'); if (b) fitBox(b); }
   function redrawPrev() { if (!prevEl) return; const d = DK[S.i]; if (!d) return; const box = prevEl; box.replaceChildren(); const cv = renderSlide(d); box.append(cv); scaleTo(cv, box.clientWidth || 640); box.style.height = (box.clientWidth || 640) * 0.5625 + 'px'; fitSlide(cv); }
+  let topBar = null;
+  function drawTopics() {
+    if (!topBar) return; const cur = DK[S.i], ct = cur ? topicOf(cur) : null; topBar.replaceChildren();
+    const on = topicList().filter(q => q.on && q.n);
+    topBar.append(E('brs-tl', 'span', 'หัวข้อที่เลือก:'));
+    on.forEach(q => { const i = DK.findIndex(d => topicOf(d) === q.k); if (i < 0) return; topBar.append(h('button', { type: 'button', class: 'brs-tchip' + (q.k === ct ? ' on' : ''), 'data-tp': q.k, title: q.th + ' — ' + q.how, onclick: () => go(i) }, q.en)); });
+    topBar.append(h('button', { type: 'button', class: 'brs-tchip ghost', title: 'กลับไปหน้าแรกเพื่อติ๊กหัวข้อเพิ่ม / เอาออก', onclick: () => { if (C.front) C.front(); } }, '☑ เลือกหัวข้อ'));
+  }
   function rebuildList() {
-    DK = deck(); listEl.replaceChildren();
+    DK = deck(); listEl.replaceChildren(); drawTopics();
     DK.forEach((d, i) => listEl.append(E('brs-li' + (i === S.i ? ' on' : '') + (S.off[d.id] ? ' off' : ''), 'div', [
       h('input', { type: 'checkbox', checked: S.off[d.id] ? null : true, title: 'ติ๊กเพื่อรวมสไลด์นี้ในการบรีฟ', 'aria-label': 'รวมสไลด์ ' + d.name, onchange: ev => { if (ev.target.checked) delete S.off[d.id]; else S.off[d.id] = 1; save(); rebuildList(); } }),
       h('button', { type: 'button', class: 'brs-lib', 'data-i': i, onclick: () => go(i) }, h('i', null, i + 1), d.name)])));
   }
-  function go(i, keepList) { S.i = Math.max(0, Math.min(DK.length - 1, i)); save(); if (!keepList) rebuildList(); else { [].forEach.call(listEl.children, (e, k) => e.classList.toggle('on', k === S.i)); } drawEd(); redrawPrev(); const on = listEl.querySelector('.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' }); }
+  function go(i, keepList) { S.i = Math.max(0, Math.min(DK.length - 1, i)); save(); drawTopics(); if (!keepList) rebuildList(); else { [].forEach.call(listEl.children, (e, k) => e.classList.toggle('on', k === S.i)); } drawEd(); redrawPrev(); const on = listEl.querySelector('.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' }); }
   function drawEd(refresh) {
     const d = DK[S.i]; edBody.replaceChildren(); if (!d) return;
     edBody.append(E('brs-et', 'h3', d.name));
@@ -32113,8 +32145,9 @@ const BRIEF_SLIDES = function (C) {
       h('button', { type: 'button', class: 'btn ghost', onclick: () => { S.areas = S.areas || AREA0.map(x => Object.assign({}, x)); S.areas.push({ n: 'AREA ' + (S.areas.length + 1), d: 'N \nE \nS \nW ', alt: '', seq: '-' }); save(); rebuildList(); go(DK.findIndex(q => q.id === 'area' + (S.areas.length - 1))); } }, '＋ พื้นที่ปฏิบัติการ (ข้อ 17)'),
       h('button', { type: 'button', class: 'btn ghost', onclick: () => { S.extra.push({ t: '', x: '' }); save(); rebuildList(); go(DK.findIndex(q => q.id === 'x' + (S.extra.length - 1))); } }, '＋ สไลด์เพิ่มเติม'),
       h('button', { type: 'button', class: 'btn ghost', onclick: () => { if (confirm('ล้างข้อมูลสไลด์บรีฟทั้งหมด (ชื่อผู้เข้าร่วม ภารกิจ รูป ฯลฯ)?')) { S = dflt(); save(); rebuildList(); go(0); } } }, 'ล้างข้อมูลสไลด์')]);
+    const tbar = E('brs-topics', 'div'); topBar = tbar;
     const side = E('brs-side2', 'div', [E('brs-fine', 'p', 'ติ๊ก ☑ = รวมสไลด์ในการบรีฟ'), listEl]);
-    wrap.append(bar, E('brs-cols', 'div', [side, E('brs-mid', 'div', [prevEl, edBody])]));
+    wrap.append(bar, tbar, E('brs-cols', 'div', [side, E('brs-mid', 'div', [prevEl, edBody])]));
     host = wrap; if (!ntSub && NTM()) { ntSub = true; NTM().onChange(() => { if (!host || !host.isConnected || !listEl) return; S.i = Math.min(S.i, 9999); rebuildList(); S.i = Math.min(S.i, DK.length - 1); drawEd(); redrawPrev(); }); } rebuildList(); S.i = Math.min(S.i, DK.length - 1); setTimeout(() => { drawEd(); redrawPrev(); const on = listEl.querySelector('.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' }); }, 0);
     if (!mkEditor._r) { mkEditor._r = 1; window.addEventListener('resize', () => { if (host && host.isConnected) redrawPrev(); }); }
     return wrap;
@@ -32162,7 +32195,7 @@ const BRIEF_SLIDES = function (C) {
     const done = () => { box.remove(); delete document.documentElement.dataset.brsPrint; window.removeEventListener('afterprint', done); };
     window.addEventListener('afterprint', done); setTimeout(() => { try { window.print(); } catch (e) { done(); } if (navigator.webdriver) setTimeout(done, 200); }, 150);
   }
-  return { editor: mkEditor, start: startShow, close: closeShow, S: () => S, deck: () => { load(); return deck(); }, state: () => S, _missionItems: missionItems, _cwLessons: cwLessons, setState: f => { f(S); save(); } };
+  return { editor: mkEditor, start: startShow, close: closeShow, topics: topicList, setTopic: topicSet, S: () => S, deck: () => { load(); return deck(); }, state: () => S, _missionItems: missionItems, _cwLessons: cwLessons, setState: f => { f(S); save(); } };
 };
 
 ;
@@ -32417,7 +32450,7 @@ const BRIEF = (function () {
     const box = el('brf-s1'), isM = id => id.indexOf('m:') === 0, onOf = id => (isM(id) ? S.sel.indexOf('m:') === 0 && missionIds().indexOf(id) >= 0 : S.sel === id);
     box.append(h('p', { class: 'brf-lead' }, 'ติ๊กภารกิจที่จะแถลง — ติ๊กได้หลายภารกิจในเที่ยวบินเดียว (หรือติ๊กแบบการแถลงมาตรฐาน / หลังทำการบินอันเดียว) แล้วกด “ไปขั้นที่ 2” เพื่อจัดทำบรีฟและเลือกข้อมูลที่จะดึงมาจากแท็บอื่น'));
     const bar = h('div', { class: 'brf-bar', id: 'brf-bar' }), sync = () => {
-      $$('.brf-card', box).forEach(c => { const on = onOf(c.dataset.id); c.classList.toggle('on', on); c.querySelector('input').checked = on; });
+      $$('.brf-card:not(.tp)', box).forEach(c => { const on = onOf(c.dataset.id); c.classList.toggle('on', on); c.querySelector('input').checked = on; });
       const si = selInfo(), n = missionIds().length;
       bar.replaceChildren(h('span', null, h('b', null, n > 1 ? 'เลือกแล้ว ' + n + ' ภารกิจ' : 'เลือกแล้ว'), ' ' + si.en + (n > 1 ? '' : ' · ' + si.th)),
         h('span', { class: 'brf-bar-go' }, h('span', { class: 'brf-bar-l' }, 'ทำบรีฟแบบ'), h('button', { type: 'button', class: 'btn pri', id: 'brf-vslides', title: 'สไลด์บรีฟก่อนบิน (Pre-Flight Briefing) — กรอกข้อมูลแล้วบรีฟออนไลน์', onclick: () => enter('slides') }, '▦ สไลด์บรีฟ'), h('button', { type: 'button', class: 'btn pri', id: 'brf-vdoc', title: 'แบบเอกสาร ตาม Briefing Guide', onclick: () => enter('doc') }, '☰ แบบเอกสาร')));
@@ -32431,6 +32464,14 @@ const BRIEF = (function () {
     };
     const card = (id, en, th, sub, pid) => h('label', { class: 'brf-card' + (onOf(id) ? ' on' : ''), 'data-id': id }, h('input', { type: 'checkbox', checked: onOf(id) ? true : null, 'aria-label': en, onchange: e => pick(id, e.target.checked) }), h('div', { class: 'brf-ct' }, h('b', null, en), h('span', null, th), sub ? (pid ? h('i', { class: 'brf-pl', onclick: e => e.stopPropagation() }, h('input', { type: 'checkbox', 'data-pull': pid, checked: pullOn(pid) ? true : null, 'aria-label': sub, onchange: e => { S.mpull[pid] = e.target.checked; save(); } }), ' ' + sub) : h('i', null, sub)) : null));
     const sec = (title, sub, cards) => h('section', { class: 'brf-grp' }, h('h3', null, title, h('i', null, sub)), h('div', { class: 'brf-cards' }, cards));
+    {                                                          // topics of the slide briefing: tick what is briefed here; the rest the pilot makes in his own PowerPoint
+      const TL = slides().topics(), tcards = h('div', { class: 'brf-cards' }), tsum = h('i', null);
+      const upd = () => { const L2 = slides().topics(); tsum.textContent = 'ติ๊กแล้ว ' + L2.filter(q => q.on).length + ' / ' + L2.length + ' หัวข้อ'; $$('.brf-card.tp', tcards).forEach(c => { const q = L2.find(z => z.k === c.dataset.tp); c.classList.toggle('on', !!(q && q.on)); c.querySelector('input').checked = !!(q && q.on); }); };
+      TL.forEach(q => tcards.append(h('label', { class: 'brf-card tp' + (q.on ? ' on' : ''), 'data-tp': q.k }, h('input', { type: 'checkbox', checked: q.on ? true : null, 'aria-label': q.en, onchange: e => { slides().setTopic(q.k, e.target.checked); upd(); } }), h('div', { class: 'brf-ct' }, h('b', null, q.en), h('span', null, q.th), h('i', null, q.how)))));
+      const all = on => () => { slides().topics().forEach(q => slides().setTopic(q.k, on)); upd(); };
+      box.append(h('section', { class: 'brf-grp brf-tpg' }, h('h3', null, 'หัวข้อที่จะแถลงในโปรแกรม', h('i', null, 'ใช้กับ ▦ สไลด์บรีฟ — หัวข้อที่ไม่ติ๊กจะไม่อยู่ในรายการสไลด์ การฉาย และการพิมพ์ (ไปทำใน PowerPoint ของคุณเอง)'), tsum, h('button', { type: 'button', class: 'btn sm ghost', id: 'brf-tall', onclick: all(true) }, 'ติ๊กทั้งหมด'), h('button', { type: 'button', class: 'btn sm ghost', id: 'brf-tnone', onclick: all(false) }, 'ล้างทั้งหมด')), tcards));
+      upd();
+    }
     box.append(sec('แบบการแถลงมาตรฐาน', 'STANDARD BRIEFING GUIDE', GUIDES.map(g => card(g[0], g[1], g[2], g[3]))));
     const groups = [];
     D.missions.forEach((m, i) => { let g = groups.find(q => q.n === m.group); if (!g) groups.push(g = { n: m.group, c: [] }); g.c.push(card('m:' + i, m.name.replace(/ BRIEFING$/, ''), mInfo(m)[0], mInfo(m)[1] ? 'ดึงข้อมูลจากแท็บ ' + (MODS[mInfo(m)[1]] ? MODS[mInfo(m)[1]].short : mInfo(m)[1]) : '', mInfo(m)[1] && MODS[mInfo(m)[1]] ? 'm:' + i : null)); });
@@ -32493,7 +32534,7 @@ const BRIEF = (function () {
   function autoFor(rk, X, M) { for (const r of RULES) { if (!r[0].test(rk)) continue; if (r[1] === 'mod' && !M) return null; try { const l = r[2](X, M); return l && l.length ? l : null; } catch (e) { return null; } } return null; }
   let SL = null, slEd = null;
   const tactOf = i => { const m = D.missions[i]; if (!m || mInfo(m)[1] !== 'tact' || !pullOn('m:' + i) || typeof MODS === 'undefined') return null; try { return tactMap(MODS.tact); } catch (e) { return null; } };
-  const slides = () => SL || (SL = BRIEF_SLIDES({ h, collect, auto: autoFor, D, mInfo, sel: () => S.sel, sels: () => missionIds(), mpull: id => pullOn(id), tact: tactOf }));
+  const slides = () => SL || (SL = BRIEF_SLIDES({ h, collect, auto: autoFor, D, mInfo, sel: () => S.sel, sels: () => missionIds(), mpull: id => pullOn(id), tact: tactOf, front: () => set(s => { s.stage = 'pick'; }) }));
   function render() {
     if (!root) return;
     const X = ctx = collect(), mod = modFor();
