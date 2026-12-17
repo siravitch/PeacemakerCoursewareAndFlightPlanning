@@ -802,6 +802,20 @@ html[data-hud="off"] #side,html[data-hud="off"] #rcol,html[data-hud="off"] #shee
 .geo{grid-column:1/-1;display:flex;flex-direction:column;gap:8px}
 .geo .stat{font-family:var(--mono);font-size:12px;color:var(--cyan);background:#0a121a;border:1px solid var(--line);border-radius:8px;padding:7px 9px;line-height:1.5}
 .geo .stat.empty{color:var(--amber)}
+.rp-wrap{margin-top:7px}
+.rp-in{width:100%;box-sizing:border-box;height:32px;border:1px solid var(--line2);background:#0a121a;color:var(--ink);padding:0 10px;font:600 12px/1 var(--mono);border-radius:8px;outline:none}
+.rp-in:focus{border-color:var(--cyan)}
+.rp-in::placeholder{color:var(--mute);font-weight:400}
+.rp-hint{font-size:11.5px;color:var(--mute);padding:4px 2px 0}
+.rp-hint.bad{color:var(--amber)}
+.rp-list{margin-top:4px;border:1px solid var(--line2);border-radius:8px;background:#0a121a;max-height:240px;overflow:auto}
+.rp-list[hidden]{display:none}
+.rp-r{display:flex;gap:9px;align-items:baseline;width:100%;text-align:left;padding:6px 9px;border:0;background:transparent;color:var(--ink);font-size:12px;cursor:pointer}
+.rp-r b{font-family:var(--mono);min-width:92px;flex:none}
+.rp-r span{color:var(--mute);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rp-r i{font-style:normal;font-size:10px;font-family:var(--mono);padding:1px 5px;border-radius:5px;background:#ffffff14;color:var(--mute);flex:none}
+.rp-r i.gV{color:var(--cyan)}.rp-r i.gR{color:var(--amber)}.rp-r i.gH{color:#9ae6b4}
+.rp-r:hover,.rp-r.on{background:#ffffff18}
 
 /* waypoint table */
 table.wpt{width:100%;border-collapse:collapse;font-size:12px}
@@ -21963,6 +21977,71 @@ function startDraw(btn, type, cb) {
 /* ==========================================================================
    POINTS EDITOR — waypoint table + draggable pins (route, target, cloud, …)
    ========================================================================== */
+/* =====================================================================================================
+   Reporting points + "via" for the waypoint editors (the search line under "＋ Add on map")
+   Data: the squadron KML (S-VIT MAP): VFR reporting points per airfield (V), helicopter-only points (H), departure / recovery / holding / NORDO fixes (R).  [name, lat, lon, group, note]
+   "via 10 nm Radial 270 VTPH" = a point 10 NM from VTPH on the (magnetic) radial 270.  Reference position of an ID: KML airfield centres, built-in airports/navaids, imported points, OpenAIP data when loaded.
+   ===================================================================================================== */
+window.RPTS = {"VTBP":[["SIERRA",12.21667,99.93083,"V","R015/25 PCK · 3500 ft"],["KILO",11.91667,99.8,"V","R005/8 PCK · 2000 ft"],["WHISKY",11.68333,99.71667,"V","R220/8 PCK · 1500 ft"],["TANGO",11.48333,99.63333,"V","R215/22 PCK · 3500 ft"]],"VTBD":[["AYUTTHAYA",14.35222,100.58139,"V","R359/27.5 BKK"],["BANG BUA THONG",13.94167,100.41861,"V","R286/10.8 BKK"],["BANG KHU WAT",13.97694,100.50278,"V","R313/7.3 BKK"],["BANG LEN",14.02833,100.27333,"V","R293/20.3 BKK"],["BANG LUK SUA",14.05722,101.05139,"V","R070/28.3 BKK"],["BANG NAM PRIAO",13.85139,101.04944,"V","R095/26.6 BKK"],["BANG PAKONG",13.487,101.00217,"V","R136/33.9 BKK"],["BUENG BA",14.13083,100.81806,"V","R042/19.3 BKK"],["DON FAEK",13.85111,100.22444,"V","R263/21.7 BKK"],["EKACHAI",13.62694,100.34389,"V","R223/21.7 BKK"],["HIN KONG",14.40833,100.87778,"V","R030/35.2 BKK"],["KOH KRET",13.91139,100.48417,"V","R280/6.5 BKK"],["KOH LAN",12.91472,100.78028,"V","R170/59.5 BKK"],["KOH SICHANG",13.12917,100.81111,"V","R165/47.4 BKK"],["LAM LUK KA",13.93389,100.70861,"V","R075/7.5 BKK"],["LAT BUA LUANG",14.16889,100.28,"V","R312/24.5 BKK"],["LAT LUM KAEO",14.04949,100.45996,"V","R319/12.3 BKK"],["MUEANG THONG",13.90972,100.54306,"V","R290/3 BKK"],["PATHUMTHANI",14.02583,100.54028,"V","R338/8.6 BKK"],["PRATUNAM",14.20139,100.6425,"V","R005/16.8 BKK"],["SANAP THUEP",14.28833,100.80972,"V","R028/27 BKK"],["SAMUT SAKHON",13.53806,100.27222,"V","R222/28.4 BKK"],["3 NM EAST",13.88583,100.64944,"V","R095/3.1 BKK"],["3 NM WEST",13.93806,100.57028,"V","R333/3.8 BKK"],["5 NM WEST",13.98083,100.54,"V","R325/5.9 BKK"],["10 NM WEST",13.97861,100.43833,"V","R300/10.5 BKK"],["BANG KHAE",13.71333,100.4075,"H","R226/15.4 BKK"],["BANGPU",13.51222,100.66222,"H","R170/23.1 BKK"],["BANGYAI",13.82374,100.40997,"H","R249/11.6 BKK"],["BHUMIBOL",13.6675,100.53583,"H","R194/14 BKK"],["CAVPAD",13.77222,100.54389,"H","R186/7.8 BKK"],["HUAI KHWANG",13.76528,100.58694,"H","R173/8.5 BKK"],["KHLONG CHAN",13.75472,100.62056,"H","R170/8.4 BKK"],["MINBURI",13.81972,100.67639,"H","R133/6.4 BKK"],["PAKNAM",13.59828,100.59895,"H","R179/17.6 BKK"],["RAMA V BRIDGE",13.83278,100.49528,"H","R237/6.6 BKK"],["TPAD",13.85972,100.6375,"H","R131/3.1 BKK"],["11TH INFANTRY",13.85667,100.59722,"H","R179/2.2 BKK"]],"VTBK":[["JULIETT",14.33095,99.87623,"V","R352/14 KPS"],["CHARLE (C-Point)",14.17733,99.79165,"V","R304/8.4 KPS · 800 ft"],["NOVEMBER",14.2288,100.04209,"V","R045/10.8 KPS"],["KILO KILO",14.04302,99.52139,"V","R262/23 KPS"],["KILO LIMA",14.02934,100.17718,"V","R106/16 KPS"],["PAPA (P-Point)",14.07828,99.9843,"V","R108/4.4 KPS · 800 ft"],["TANGO (T-Point)",13.95927,99.74255,"V","R230/13 KPS · 1500 ft"],["ROMEO",13.68918,99.84193,"V","R190/25 KPS"]],"VTBL":[["BRAVO",15.04167,100.54167,"V","R325/12 · 2000 ft"],["KILO",14.89972,100.59361,"V","R290/4 · 2000 ft"],["LIMA",14.79944,100.63417,"V","R196/5 · 2000 ft"],["PAPA",14.71667,100.79167,"V","Phatthana Nikhom"]],"VTCC":[["MR",18.91862,98.94858,"V","R353/9 CMA · 3000 ft"],["DS",18.88116,99.14566,"V","R057/12 CMA · 3000 ft"],["SS",18.85638,99.05284,"V","R043/7 CMA · 3000 ft"],["SK",18.74852,99.12678,"V","R099/9 CMA · 3000 ft"],["SI",18.70675,99.05179,"V","R130/6 CMA · 3000 ft"],["MT",18.44859,99.15619,"V","R152/22 CMA · 3000 ft"],["ST",18.61802,98.89778,"V","R205/10 CMA · 3000 ft"],["DR",18.43549,98.77247,"V","R210/23 CMA · 3000 ft"],["NP",19.18663,98.9641,"R","R360/25 CMA · 8000 ft"],["EP",18.98315,99.34837,"R","R060/25 CMA · 8000 ft"],["WP",18.47145,98.66329,"R","R225/25 CMA · 8000 ft"],["AP",19.08473,99.08608,"R","R020/20 CMA · 5500 ft"],["DP",18.77156,99.09321,"R","R090/7 CMA · 3000 ft"],["CP",18.6903,99.09367,"R","R125/8.5 CMA · 3000 ft"],["OD",18.76599,99.01445,"R","R090/3 CMA · 2500 ft"]],"VTPI":[["P",15.455,100.14833,"V","R320/14 TKL"],["C",15.15833,100.18333,"V","R225/11 TKL"],["D",15.13,100.455,"V","R135/13 TKL"],["T",15.34667,100.50333,"V","R070/13 TKL"],["CHANDY IP",15.34271,101.03482,"R","R020/20 TKL"],["KSR",15.04579,100.72116,"R","R120/28 TKL · 6500 ft"],["NORDO R270/15",15.27246,100.04086,"R","R270/15 TKL · 2500 ft"],["NORDO R090/15",15.27754,100.55914,"R","R090/15 TKL · 2500 ft"]],"VTSB":[["KILO PT",9.03333,98.96667,"V","R240/14 SR"],["CHARLIE PT",9.38333,99.20833,"V","R010/15 SR"],["SIERRA PT",9.13333,99.33333,"V","R090/12 SR"],["NOVEMBER PT",8.8,99.36667,"V","R145/25 SR"],["GATE R270/10",9.13111,98.96592,"R","10 DME gate A-I · 3000 ft"],["GATE R340/10",9.28773,99.07697,"R","10 DME gate A-II · 3000 ft"],["GATE R090/10",9.13111,99.30353,"R","10 DME gate A-III · 3000 ft"],["GATE R180/10",8.96444,99.13472,"R","10 DME gate A-IV · 3000 ft"]],"VTUD":[["NORTH pt",17.52707,102.88706,"R","R030/10 UDN · 5000 ft"],["SOUTH pt",17.23626,102.71634,"R","R210/10 UDN · 4000 ft"]],"VTUN":[["LTK",14.81667,101.525,"R","R259/33 KRT"],["NOVEMBER pt",15.10165,102.07025,"R","R360/10 KRT · 4000 ft"],["DELTA pt",15.2683,102.06778,"R","R360/20 KRT · 6000 ft"],["SIERRA pt",14.76835,102.07519,"R","R180/10 KRT · 4000 ft"],["YANKEE pt",14.6017,102.07766,"R","R180/20 KRT · 6000 ft"],["R240/10 DME",14.84961,101.92462,"R","R240/10 KRT"],["NORDO R330/10",15.07813,101.98432,"R","R330/10 KRT · 1700 ft"],["NORDO R150/10",14.79187,102.16107,"R","R150/10 KRT · 1700 ft"]],"VTUU":[["KILO-NOVEMBER",15.42325,104.53179,"R","R296/22.5 UBL · 4000 ft"],["KILO-ROMEO",15.07572,104.49831,"R","R244/25 UBL · 4000 ft"],["NOVEMBER",15.40788,104.78722,"R","R328/10.3 UBL · 2000 ft"],["DELTA",15.18931,104.70052,"R","R248/11.5 UBL · 2000 ft"],["SIERRA",15.10275,104.90057,"R","R175/9.7 UBL · 2000 ft"]]};
+const RPT = (function () {
+  const GL = { V: 'VFR', H: 'HEL', R: 'REC/DEP', A: 'APT', N: 'NAV' }, NM_KM = 1.852, R_NM = 3440.065;
+  const num = x => { const v = parseFloat(x); return Number.isFinite(v) ? v : null; };
+  let flat = null;
+  function all() {
+    if (flat) return flat; flat = [];
+    const seen = new Set(), apt = (id, name, lat, lon, g) => { if (seen.has(id)) return; seen.add(id); flat.push({ ic: id, n: id, lat, lon, g, note: name || '' }); };
+    Object.keys(window.RPTS).forEach(ic => window.RPTS[ic].forEach(r => flat.push({ ic, n: r[0], lat: r[1], lon: r[2], g: r[3], note: r[4] || '' })));
+    (window.KML_AF || []).forEach(a => apt(a.id, a.n, a.c[0], a.c[1], 'A'));
+    try { (typeof AERO !== 'undefined' ? AERO.SEED_PTS : []).forEach(q => apt(q.id, q.name, q.lat, q.lon, q.kind === 'apt' ? 'A' : 'N')); } catch (e) { /* ignore */ }
+    return flat;
+  }
+  function refPos(id) {                                           // → {lat, lon, src} for an ICAO / navaid id, else null
+    id = String(id || '').toUpperCase(); if (!id) return null;
+    const a = (window.KML_AF || []).find(x => String(x.id).toUpperCase() === id); if (a) return { lat: a.c[0], lon: a.c[1], src: 'KML' };
+    try { const q = AERO.SEED_PTS.concat((AERO.S && AERO.S.user && AERO.S.user.pts) || []).find(x => String(x.id).toUpperCase() === id); if (q) return { lat: q.lat, lon: q.lon, src: 'built-in' }; } catch (e) { /* ignore */ }
+    try { const ll = window.APT_DIR && window.APT_DIR.ll && window.APT_DIR.ll[id]; if (ll) return { lat: ll[0], lon: ll[1], src: 'APT_DIR' }; } catch (e) { /* ignore */ }
+    try { const D = OAIP.DB; for (const k of ['airports', 'navaids', 'reporting-points']) { const it = (D[k] || []).find(x => [x.ia, x.id, x.ic, x.n].some(v => String(v || '').toUpperCase() === id)); if (it && Number.isFinite(+it.lat)) return { lat: +it.lat, lon: +it.lon, src: 'OpenAIP' }; } } catch (e) { /* ignore */ }
+    return null;
+  }
+  const varE = () => { try { const v = parseFloat(MODS.nav.inputs.varE.value); return Number.isFinite(v) ? v : 0; } catch (e) { return 0; } };   // Navigation tab "Mag. variation" (° E +)
+  function dest(lat, lon, brg, nm) {
+    const d = nm / R_NM, b = brg * Math.PI / 180, f1 = lat * Math.PI / 180, l1 = lon * Math.PI / 180;
+    const f2 = Math.asin(Math.sin(f1) * Math.cos(d) + Math.cos(f1) * Math.sin(d) * Math.cos(b));
+    const l2 = l1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(f1), Math.cos(d) - Math.sin(f1) * Math.sin(f2));
+    return { lat: f2 * 180 / Math.PI, lon: ((l2 * 180 / Math.PI + 540) % 360) - 180 };
+  }
+  /* "via 10 nm Radial 270 VTPH" · "via VTPH R270 10" · "via VTPH 270/10" · "via 5 km rdl 090 PCK" → {ref, brg, nm} | {err} */
+  function parseVia(q) {
+    let s = String(q || '').replace(/^\s*via\b[\s:,-]*/i, '').replace(/[°º]/g, ' ').replace(/\b(from|of|at|on|the|to)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+    if (!s) return { err: 'พิมพ์ต่อ เช่น via 10 nm Radial 270 VTPH' };
+    const K = '(?:radial|rdl|rad|brg|bearing|r)', U = '(nm|nmi|km|m|ft)?';
+    let m, brg, dist, unit, rest;
+    if ((m = s.match(new RegExp('(\\d+(?:\\.\\d+)?)\\s*' + U + '\\s*[,/]?\\s*' + K + '\\s*[-:]?\\s*(\\d{1,3})(?!\\d)', 'i')))) { dist = m[1]; unit = m[2]; brg = m[3]; rest = s.replace(m[0], ' '); }
+    else if ((m = s.match(new RegExp(K + '\\s*[-:]?\\s*(\\d{1,3})\\s*[,/]?\\s*(\\d+(?:\\.\\d+)?)\\s*' + U + '(?![a-z])', 'i')))) { brg = m[1]; dist = m[2]; unit = m[3]; rest = s.replace(m[0], ' '); }
+    else if ((m = s.match(/(?<![\d.])(\d{1,3})\s*\/\s*(\d+(?:\.\d+)?)\s*(nm|nmi|km)?/i))) { brg = m[1]; dist = m[2]; unit = m[3]; rest = s.replace(m[0], ' '); }
+    else return { err: 'ต้องมีระยะและเรเดียล เช่น via 10 nm Radial 270 VTPH' };
+    const ref = (rest.match(/[A-Za-z][A-Za-z0-9]{1,5}/g) || []).filter(t => !/^(nm|nmi|km|ft|radial|rdl|rad|brg|bearing|via|from)$/i.test(t)).pop();
+    if (!ref) return { err: 'ไม่พบรหัสสนาม/ navaid (เช่น VTPH)' };
+    let nm = num(dist), u = (unit || 'nm').toLowerCase(); nm = u === 'km' ? nm / NM_KM : u === 'm' ? nm / 1852 : u === 'ft' ? nm / 6076.12 : nm;
+    brg = num(brg); if (brg > 360) return { err: 'เรเดียลต้อง 0–360°' };
+    return { ref: ref.toUpperCase(), brg: brg % 360, nm, dist: num(dist), unit: u };
+  }
+  function viaPoint(q) {                                           // → {name, lat, lon, info} | {err}
+    const v = parseVia(q); if (v.err) return v;
+    const r = refPos(v.ref); if (!r) return { err: 'ยังไม่มีพิกัดของ “' + v.ref + '” — ใช้ได้เฉพาะรหัสที่แอพรู้จัก (สนามใน KML, สนามหลักในแอพ, ข้อมูล OpenAIP เมื่อโหลดแล้ว)' };
+    const ve = varE(), tb = ((v.brg + ve) % 360 + 360) % 360, d = dest(r.lat, r.lon, tb, v.nm), f = x => (Math.round(x * 100) / 100).toString();
+    return { name: (v.ref + ' R' + String(Math.round(v.brg)).padStart(3, '0') + '/' + f(v.dist) + (v.unit === 'nm' || v.unit === 'nmi' ? '' : v.unit)).slice(0, 24), lat: d.lat, lon: d.lon,
+      info: v.ref + ' (' + r.src + ') · radial ' + String(Math.round(v.brg)).padStart(3, '0') + '° M' + (ve ? ' → ' + Math.round(tb) + '° T (var ' + (ve > 0 ? '+' : '') + ve + '°E)' : ' (var 0°)') + ' · ' + f(v.nm) + ' NM' };
+  }
+  function search(q) {
+    q = String(q || '').trim().toUpperCase(); if (!q) return [];
+    const T = q.split(/\s+/).filter(Boolean), gl = { V: 'VFR RP', H: 'HELI', R: 'RECOVERY DEP HOLD NORDO', A: 'AIRPORT AD', N: 'NAVAID' };
+    const sc = e => { const hay = (e.ic + ' ' + e.n + ' ' + e.note + ' ' + gl[e.g]).toUpperCase(); if (!T.every(t => hay.includes(t))) return -1; return (e.g === 'A' ? 3 : 0) + (e.ic === T[0] ? 4 : 0) + (e.n.toUpperCase() === T[T.length - 1] ? 2 : 0) + (e.n.toUpperCase().startsWith(T[T.length - 1]) ? 1 : 0) + (e.g === 'V' ? 1 : 0); };
+    return all().map(e => [sc(e), e]).filter(x => x[0] >= 0).sort((a, b) => b[0] - a[0]).map(x => x[1]);
+  }
+  return { all, refPos, parseVia, viaPoint, search, dest, GL };
+})();
+
 class PointsEditor {
   /* o: {id, min, max, names, tag(i,n)→{cls,text}, defName(i,n), label, unit hints, onChange, addLabel} */
   constructor(o) {
@@ -22010,7 +22089,50 @@ class PointsEditor {
         h('button', { class: 'btn sm ghost', type: 'button', onclick: () => { this.pts.reverse(); this.pts.forEach((p, i) => { if (/^(WP|TP|PT|Target |TGT)\d+$/.test(p.name)) p.name = this.o.defName(i, this.pts.length); }); this.set(this.pts); } }, '⇄ Reverse'),
         h('button', { class: 'btn sm ghost', type: 'button', onclick: () => { Mode.clear(); this.set([]); } }, 'Clear'));
       root.append(b, this.stat);
+      root.append(this.rpBox());
     } else root.append(b);
+  }
+  /* search line: reporting points / airfields by text, or "via <dist> nm Radial <brg> <ICAO>" */
+  rpBox() {
+    const ed = this, MAXR = 40;
+    const inp = h('input', { type: 'text', class: 'rp-in', placeholder: 'ค้นหา reporting point / สนาม  เช่น VTBP KILO · หรือ  via 10 nm Radial 270 VTPH', 'aria-label': 'Search reporting point or via', autocomplete: 'off', spellcheck: 'false' });
+    const list = h('div', { class: 'rp-list', hidden: true }), hint = h('div', { class: 'rp-hint' });
+    let items = [], sel = 0;
+    const room = () => ed.pts.length < (ed.o.max || 99) || (toast('เส้นทางเต็มแล้ว (สูงสุด ' + (ed.o.max || 99) + ' จุด)', 'err'), false);
+    const add = it => {
+      if (!it || !room()) return;
+      const name = String(it.name).slice(0, 24); ed.pts.push({ name, lat: +it.lat, lon: +it.lon }); ed.set(ed.pts);
+      try { if (typeof map !== 'undefined' && map && !map.getBounds().pad(-0.1).contains([it.lat, it.lon])) map.panTo([it.lat, it.lon]); } catch (e) { /* ignore */ }
+      toast('เพิ่ม ' + name + ' เป็นจุดที่ ' + ed.pts.length + ' ของเส้นทาง');
+      const nb = ed.root.querySelector('.rp-in'); if (nb) nb.focus();
+    };
+    const draw = () => {
+      const q = inp.value.trim(); list.innerHTML = ''; hint.textContent = ''; hint.className = 'rp-hint'; items = []; sel = 0;
+      if (!q) { list.hidden = true; return; }
+      if (/^via\b/i.test(q)) {
+        const v = RPT.viaPoint(q);
+        if (v.err) { hint.textContent = v.err; hint.className = 'rp-hint bad'; list.hidden = true; return; }
+        items = [v]; list.append(h('button', { type: 'button', class: 'rp-r on', onclick: () => { add(v); inp.value = ''; draw(); } }, h('b', null, v.name), h('span', null, v.info + ' → ' + v.lat.toFixed(5) + ', ' + v.lon.toFixed(5)), h('i', null, 'VIA')));
+        list.hidden = false; return;
+      }
+      const res = RPT.search(q); const shown = res.slice(0, MAXR);
+      items = shown.map(e => ({ name: e.g === 'A' || e.g === 'N' ? e.ic : e.n + ' (' + e.ic + ')', lat: e.lat, lon: e.lon, e }));
+      if (!shown.length) { hint.textContent = 'ไม่พบ — ลองพิมพ์รหัสสนาม (VTBP) หรือชื่อจุด (KILO) หรือ via 10 nm Radial 270 VTPH'; list.hidden = true; return; }
+      shown.forEach((e, i) => list.append(h('button', { type: 'button', class: 'rp-r' + (i ? '' : ' on'), onclick: () => { add(items[i]); inp.value = ''; draw(); } },
+        h('b', null, e.g === 'A' || e.g === 'N' ? e.ic : e.n), h('span', null, (e.g === 'A' || e.g === 'N' ? e.note : e.ic + (e.note ? ' · ' + e.note : ''))), h('i', { class: 'g' + e.g }, RPT.GL[e.g]))));
+      if (res.length > MAXR) hint.textContent = 'แสดง ' + MAXR + ' จาก ' + res.length + ' — พิมพ์เพิ่มเพื่อกรอง (เช่น VTBP KILO)';
+      list.hidden = false;
+    };
+    const mark = () => { [...list.children].forEach((c, i) => c.classList.toggle('on', i === sel)); const c = list.children[sel]; if (c && c.scrollIntoView) c.scrollIntoView({ block: 'nearest' }); };
+    inp.addEventListener('input', draw);
+    inp.addEventListener('keydown', ev => {
+      ev.stopPropagation();
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { if (!items.length) return; ev.preventDefault(); sel = (sel + (ev.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length; mark(); }
+      else if (ev.key === 'Enter') { ev.preventDefault(); if (items[sel]) { add(items[sel]); inp.value = ''; draw(); } }
+      else if (ev.key === 'Escape') { inp.value = ''; draw(); }
+    });
+    inp.addEventListener('keyup', ev => ev.stopPropagation()); inp.addEventListener('keypress', ev => ev.stopPropagation());
+    return h('div', { class: 'rp-wrap' }, inp, hint, list);
   }
   field(label, key, val, unit, i) {
     const inp = h('input', { type: 'text', inputmode: 'decimal', value: Number.isFinite(+val) && val !== '' ? (+val).toFixed(5) : '', 'aria-label': label, onchange: ev => this.edit(i, key, ev.target) });
