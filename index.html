@@ -21444,7 +21444,7 @@ BUILDERS.photoplan = function (root, P) {
   const trail = S('polyline', { points: '', fill: 'none', stroke: COL.amber, 'stroke-width': 1.8, 'stroke-opacity': 0.9, 'stroke-linejoin': 'round' }, g);
   P.lines.forEach((l, i) => {
     S('line', { x1: X(l.s[0]), y1: Y(l.s[1]), x2: X(l.e[0]), y2: Y(l.e[1]), stroke: COL.cyan, 'stroke-width': 2.4 }, g);
-    if (P.lines.length <= 12) T(g, X(l.s[0]) + 3, Y(l.s[1]) + (l.s[1] >= l.e[1] ? -5 : 11), '' + (i + 1), { size: 9, fill: COL.cyan, weight: 700 });
+    if (P.lines.length <= 12) T(g, X(l.s[0]) + 3, Y(l.s[1]) + (l.s[1] >= l.e[1] ? -5 : 11), LNAME(i + 1), { size: 9, fill: COL.cyan, weight: 700 });
   });
   if (P.ip) { S('circle', { cx: X(P.ip[0]), cy: Y(P.ip[1]), r: 4.5, fill: COL.green }, g); T(g, X(P.ip[0]) + 7, Y(P.ip[1]) + 3, 'IP', { size: 9, fill: COL.green, weight: 700 }); }
   const plane = planeTop(g, COL.ink, 0.42), camDot = S('circle', { r: 11, fill: 'none', stroke: COL.green, 'stroke-width': 1.4, opacity: 0 }, g);
@@ -23307,6 +23307,8 @@ const MGRS = (function () {
 })();
 
 /* Line-change simulator (SOP, Phase Manual p.209), wind aware. Local frame: x east, y north (m). Angles true degrees. */
+/** 1 → A, 2 → B … 26 → Z, 27 → AA: the names of flight lines in the mission order */
+const LNAME = n => { let s = ''; n = Math.max(1, Math.floor(n)); while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; };
 const LineChange = (function () {
   const D2R = Math.PI / 180, R2D = 180 / Math.PI, G0 = 9.80665, KT = 0.514444;
   const n360 = a => ((a % 360) + 360) % 360, n180 = a => ((a + 540) % 360) - 180;
@@ -23384,8 +23386,8 @@ MODS.photo = (function () {
   M.mav = new PointsEditor({ id: 'rma', min: 1, max: 1, names: false, tag: () => ({ cls: 's', text: 'A/C' }), defName: () => 'Aircraft start', onChange: () => M.touch() });
   M.mtg = new PointsEditor({ id: 'rmt', min: 1, max: 1, names: false, tag: () => ({ cls: 'tgt', text: '◎' }), defName: () => 'Target start', onChange: () => M.touch() });
   M.dat = new PointsEditor({ id: 'rsd', min: 1, max: 1, names: false, tag: () => ({ cls: 'tgt', text: 'D' }), defName: () => 'Datum', onChange: () => M.touch() });
-  /* AP mission order by clicking: consecutive points are start, end of a line (L1S, L1E, L2S, ...), flown in this order */
-  M.lpt = new PointsEditor({ id: 'rlp', min: 2, max: 40, names: false, noDraw: true, noun: 'line points', tag: i => ({ cls: i % 2 ? 'e' : 's', text: 'L' + (Math.floor(i / 2) + 1) + (i % 2 ? 'E' : 'S') }), defName: i => 'L' + (Math.floor(i / 2) + 1) + (i % 2 ? ' end' : ' start'), onChange: () => M.touch() });
+  /* AP mission order by clicking: consecutive points are start, end of a line (A1, A2, B1, B2 ...), flown in this order */
+  M.lpt = new PointsEditor({ id: 'rlp', min: 2, max: 40, names: false, noDraw: true, noun: 'line points', tag: i => ({ cls: i % 2 ? 'e' : 's', text: LNAME(Math.floor(i / 2) + 1) + (i % 2 ? '2' : '1') }), defName: i => LNAME(Math.floor(i / 2) + 1) + (i % 2 ? '2' : '1'), onChange: () => M.touch() });
   M.aip = new PointsEditor({ id: 'rap', min: 1, max: 1, names: false, tag: () => ({ cls: 's', text: 'IP' }), defName: () => 'IP', onChange: () => M.touch() });
   M.editors = [M.poly, M.ip, M.tgt, M.mav, M.mtg, M.dat, M.lpt, M.aip]; M.geoTitle = 'Target area · IP · target · datum';
   M.geoNote = 'Only the editors of the chosen <b>mission type</b> are shown: the target <b>area</b> (AP survey, when the lines are generated from an area — otherwise type them under Mission order), <b>IP</b> and <b>target</b> (FLIR run), <b>aircraft start</b> and <b>target start</b> (moving target) or the <b>datum / commence-search point</b> (search).';
@@ -23549,8 +23551,8 @@ MODS.photo = (function () {
       if (v.src === 'map') {
         const mp = M.lpt.pts; pr = { lines: [], errs: [] };
         for (let i = 0; i + 1 < mp.length; i += 2) pr.lines.push({ start: [mp[i].lat, mp[i].lon], end: [mp[i + 1].lat, mp[i + 1].lon] });
-        if (mp.length % 2) pr.errs.push('Point L' + Math.ceil(mp.length / 2) + 'S has no end point yet — add the end of line ' + Math.ceil(mp.length / 2) + '.');
-        if (!pr.lines.length) return { fc: EMPTY_FC(), empty: 'Click <b>＋ Add on map</b> and place the <b>start</b> and then the <b>end</b> of each flight line, in the order flown (L1S, L1E, L2S, L2E …). Drag the pins to adjust.', anim: animBlank };
+        if (mp.length % 2) pr.errs.push('Point ' + LNAME(Math.ceil(mp.length / 2)) + '1 has no end point yet — add the end (' + LNAME(Math.ceil(mp.length / 2)) + '2).');
+        if (!pr.lines.length) return { fc: EMPTY_FC(), empty: 'Click <b>＋ Add on map</b> and place the <b>start</b> and then the <b>end</b> of each flight line, in the order flown (A1, A2, B1, B2 …). Drag the pins to adjust.', anim: animBlank };
       } else pr = parseLines(v.lns, v.grid);
       if (!pr.lines.length) return { fc: EMPTY_FC(), empty: 'Type the <b>flight lines</b> of the mission order — the start and end of each line, one line per row (MGRS).' + (pr.errs.length ? '<br>' + pr.errs.join('<br>') : ''), anim: animBlank };
       lines = pr.lines; parseErr = pr.errs; F0 = utmFrame(lines[0].start[0], lines[0].start[1]);
@@ -23563,11 +23565,11 @@ MODS.photo = (function () {
     const sopOn = v.lc === 'sop', rTurn = C.radiusForBank(v.gs, sopOn ? v.laob : v.bank), V = v.gs * KT, sopWarn = {};
     let badLine = null;
     lines.forEach((l, i) => {
-      l.index = i + 1; l.s = F0.toXY(l.start); l.e = F0.toXY(l.end); l.lenM = LCh.dist(l.s, l.e); l.tc = LCh.brg(l.s, l.e);
+      l.index = i + 1; l.name = LNAME(i + 1); l.s = F0.toXY(l.start); l.e = F0.toXY(l.end); l.lenM = LCh.dist(l.s, l.e); l.tc = LCh.brg(l.s, l.e);
       l.ux = Math.sin(l.tc * Math.PI / 180); l.uy = Math.cos(l.tc * Math.PI / 180);
       const w = wt(l.tc); l.th = w.th; l.gs = w.gs; l.wca = w.wca || 0; l.t = l.lenM / (l.gs * KT);
-      if (!w.ok && !badLine) badLine = 'Line ' + l.index + ': ' + w.reason;
-      if (l.lenM < 10 && !badLine) badLine = 'Line ' + l.index + ' has the same start and end.';
+      if (!w.ok && !badLine) badLine = 'Line ' + l.name + ': ' + w.reason;
+      if (l.lenM < 10 && !badLine) badLine = 'Line ' + l.name + ' has the same start and end.';
     });
     if (badLine) return { fc: EMPTY_FC(), msgs: [MSG('e', badLine)], anim: animBlank };
     const toLL = q => F0.toLL(q), at = (l, u, lat) => toLL([l.s[0] + u * l.ux + (lat || 0) * l.uy, l.s[1] + u * l.uy - (lat || 0) * l.ux]);
@@ -23614,20 +23616,20 @@ MODS.photo = (function () {
     if (!lineMode) feats.push(F.poly(ring.concat([ring[0]]), { name: 'Target area', description: fmt(area / 1e4, 1) + ' ha', folder: 'Target', stroke: '#ffb020', 'stroke-width': 2.5, dash: '7 5', fill: '#ffb020', 'fill-opacity': 0.06, noMap: true }));
     if (v.strips) lines.forEach(l => {
       const c = fpOff, a = c - W / 2, b = c + W / 2;
-      feats.push(F.poly([at(l, 0, a), at(l, l.lenM, a), at(l, l.lenM, b), at(l, 0, b), at(l, 0, a)], { name: 'Strip ' + l.index, folder: 'Coverage strips', stroke: '#3dd6f5', 'stroke-opacity': 0.45, 'stroke-width': 1, fill: '#3dd6f5', 'fill-opacity': 0.07 }));
+      feats.push(F.poly([at(l, 0, a), at(l, l.lenM, a), at(l, l.lenM, b), at(l, 0, b), at(l, 0, a)], { name: 'Strip ' + l.name, folder: 'Coverage strips', stroke: '#3dd6f5', 'stroke-opacity': 0.45, 'stroke-width': 1, fill: '#3dd6f5', 'fill-opacity': 0.07 }));
     });
     lines.forEach((l, i) => {
-      feats.push(F.line([l.start, l.end], { name: 'Line ' + l.index + ' · ' + pad3(l.tc) + '°', description: 'Length ' + Math.round(l.lenM) + ' m · ' + l.nSt + ' exposures · ' + v.alt + ' ft AGL · HDG ' + pad3(l.th) + '° · GS ' + Math.round(l.gs) + ' kt', folder: 'Flight lines', alt_m: altM, stroke: '#3dd6f5', 'stroke-width': 2.5, tip: 'Line ' + l.index + ' · ' + Math.round(l.lenM) + ' m · ' + l.nSt + ' photos' }));
+      feats.push(F.line([l.start, l.end], { name: 'Line ' + l.name + ' · ' + pad3(l.tc) + '°', description: 'Length ' + Math.round(l.lenM) + ' m · ' + l.nSt + ' exposures · ' + v.alt + ' ft AGL · HDG ' + pad3(l.th) + '° · GS ' + Math.round(l.gs) + ' kt', folder: 'Flight lines', alt_m: altM, stroke: '#3dd6f5', 'stroke-width': 2.5, tip: 'Line ' + l.name + ' · ' + Math.round(l.lenM) + ' m · ' + l.nSt + ' photos' }));
       if (i > 0 && l.sop) {
         const dec = l.sop.pts.filter((q, k, arr) => k % 4 === 0 || k === arr.length - 1).map(q => toLL([q[0], q[1]]));
-        feats.push(F.line(dec, { name: 'Line change ' + i + '→' + l.index, description: 'SOP: break-out ' + v.brk + '° · roll-out at Cross Track ' + v.xt + ' km · Distance Next ' + v.dnext + ' km · Intercept at Cross Track ' + v.xi + ' km · ' + Math.round(l.sop.len) + ' m · ' + mmss(l.sop.t), folder: 'Turns', alt_m: altM, stroke: '#ffb020', 'stroke-opacity': 0.8, 'stroke-width': 1.6, dash: '4 5' }));
-        if (lines.length <= 12) [['roll', 'Roll-out · XT ' + v.xt + ' km'], ['dn', 'Distance Next ' + v.dnext + ' km'], ['ic', 'Intercept · XT ' + v.xi + ' km']].forEach(([key, nm]) => feats.push(F.pt(toLL(l.sop.ev[key].p), { name: nm + ' (' + i + '→' + l.index + ')', cls: 'dot', r: 3, stroke: '#ffb020', folder: 'Line change points', alt_m: altM })));
-      } else if (i > 0) feats.push(F.line([lines[i - 1].end, l.start], { name: 'Turn ' + i + '→' + l.index, folder: 'Turns', alt_m: altM, stroke: '#ffb020', 'stroke-opacity': 0.7, 'stroke-width': 1.5, dash: '4 5' }));
-      if (lines.length <= 40) feats.push(F.pt(l.start, { cls: 'lbl', tone: 'cyan', label: '' + l.index, noExport: true, noFit: true }));
-      if (lineMode && lines.length <= 20) feats.push(F.pt(l.on, { name: 'Camera ON · line ' + l.index, cls: 'dot', r: 2.4, stroke: '#4ade80', folder: 'Camera ON (1 km before)', alt_m: altM }));
+        feats.push(F.line(dec, { name: 'Line change ' + LNAME(i) + '→' + l.name, description: 'SOP: break-out ' + v.brk + '° · roll-out at Cross Track ' + v.xt + ' km · Distance Next ' + v.dnext + ' km · Intercept at Cross Track ' + v.xi + ' km · ' + Math.round(l.sop.len) + ' m · ' + mmss(l.sop.t), folder: 'Turns', alt_m: altM, stroke: '#ffb020', 'stroke-opacity': 0.8, 'stroke-width': 1.6, dash: '4 5' }));
+        if (lines.length <= 12) [['roll', 'Roll-out · XT ' + v.xt + ' km'], ['dn', 'Distance Next ' + v.dnext + ' km'], ['ic', 'Intercept · XT ' + v.xi + ' km']].forEach(([key, nm]) => feats.push(F.pt(toLL(l.sop.ev[key].p), { name: nm + ' (' + LNAME(i) + '→' + l.name + ')', cls: 'dot', r: 3, stroke: '#ffb020', folder: 'Line change points', alt_m: altM })));
+      } else if (i > 0) feats.push(F.line([lines[i - 1].end, l.start], { name: 'Turn ' + LNAME(i) + '→' + l.name, folder: 'Turns', alt_m: altM, stroke: '#ffb020', 'stroke-opacity': 0.7, 'stroke-width': 1.5, dash: '4 5' }));
+      if (lines.length <= 40) feats.push(F.pt(l.start, { cls: 'lbl', tone: 'cyan', label: '' + l.name, noExport: true, noFit: true }));
+      if (lineMode && lines.length <= 20) feats.push(F.pt(l.on, { name: 'Camera ON · line ' + l.name, cls: 'dot', r: 2.4, stroke: '#4ade80', folder: 'Camera ON (1 km before)', alt_m: altM }));
     });
     if (entry) {
-      feats.push(F.line([entry.ll, lines[0].start], { name: 'IP → line 1 · ' + pad3(entry.tc) + '° · ' + fmt(entry.dist / 1000, 1) + ' km', folder: 'Entry', alt_m: altM, stroke: '#4ade80', 'stroke-width': 1.8, dash: '6 4' }));
+      feats.push(F.line([entry.ll, lines[0].start], { name: 'IP → line ' + lines[0].name + ' · ' + pad3(entry.tc) + '° · ' + fmt(entry.dist / 1000, 1) + ' km', folder: 'Entry', alt_m: altM, stroke: '#4ade80', 'stroke-width': 1.8, dash: '6 4' }));
       feats.push(F.pt(entry.ll, { name: 'IP', cls: 's', label: 'IP', size: 20, stroke: '#4ade80', folder: 'Markers' }));
     }
     if (!entry) feats.push(F.pt(lines[0].start, { name: 'Start', cls: 's', label: 'S', size: 20, stroke: '#4ade80', folder: 'Markers' }));
@@ -23653,9 +23655,9 @@ MODS.photo = (function () {
       else if (sideMin != null && sideMin < v.so) msgs.push(MSG('w', 'Planned side lap is only ' + fmt(sideMin, 0) + ' % at its smallest, below the ' + v.so + ' % set under Mission.'));
     } else msgs.push(MSG('i', 'Line heading ' + pad3(hdg) + '° / ' + pad3(hdg + 180) + '° (' + (v.hdgMode === 'auto' ? 'longest edge' : 'manual') + ') · spacing ' + fmt(S0, 0) + ' m · photo base ' + fmt(B, 0) + ' m.'));
     if (entry) {
-      if (entry.dist < 5000) msgs.push(MSG('w', 'The IP is ' + fmt(entry.dist / 1000, 1) + ' km from the start of line 1 — the SOP wants the IP at least 3 NM (5 km) from the target.'));
-      if (entry.mis > 10) msgs.push(MSG('w', 'IP → line 1 start is on ' + pad3(entry.tc) + '° but line 1 runs ' + pad3(lines[0].tc) + '° (' + Math.round(entry.mis) + '° off): the approach is not lined up with the line.'));
-      if (!entry.ok) msgs.push(MSG('w', 'No heading holds the IP → line 1 course in this wind.'));
+      if (entry.dist < 5000) msgs.push(MSG('w', 'The IP is ' + fmt(entry.dist / 1000, 1) + ' km from the start of line ' + lines[0].name + ' — the SOP wants the IP at least 3 NM (5 km) from the target.'));
+      if (entry.mis > 10) msgs.push(MSG('w', 'IP → line ' + lines[0].name + ' start is on ' + pad3(entry.tc) + '° but line ' + lines[0].name + ' runs ' + pad3(lines[0].tc) + '° (' + Math.round(entry.mis) + '° off): the approach is not lined up with the line.'));
+      if (!entry.ok) msgs.push(MSG('w', 'No heading holds the IP → line ' + lines[0].name + ' course in this wind.'));
     }
     if (minInt < 2) msgs.push(MSG('w', 'Exposure interval ' + fmt(minInt, 2) + ' s — check that your camera and storage can sustain this rate (reduce speed or raise altitude).'));
     if (sopOn && lines.length > 1) {
@@ -23670,29 +23672,29 @@ MODS.photo = (function () {
     const kpis = [{ k: 'GSD', v: gsdTxt, u: 'cm', cls: 'hi' }, { k: 'Strip width', v: fmt(W, 0), u: 'm' }, lineMode ? { k: 'Side lap (min)', v: sideMin == null ? '—' : fmt(sideMin, 0), u: '%' } : { k: 'Line spacing', v: fmt(S0, 0), u: 'm' }, { k: 'Photo base', v: fmt(B, 0), u: 'm' },
       { k: 'Exposure interval', v: (maxInt - minInt > 0.05 ? fmt(minInt, 2) + '–' + fmt(maxInt, 2) : fmt(minInt, 2)), u: 's', cls: minInt < 2 ? 'warn' : '' }, { k: 'Flight lines', v: lines.length }, { k: 'Photographs', v: photos.toLocaleString('en-US') },
       lineMode ? { k: 'Wind', v: v.ws > 0 ? pad3(v.wd) + '/' + v.ws : 'calm', u: v.ws > 0 ? 'kt' : '' } : { k: 'Area', v: fmt(area / 1e4, 1), u: 'ha' }, { k: 'Line distance', v: fmt(lineLen / 1000, 1), u: 'km' }, { k: 'Total incl. turns', v: fmt(C.m2nm(totalLen), 1), u: 'NM' }, { k: 'Flight time', v: C.fmtDuration(tFlight / 60), cls: 'good' }, { k: 'Base / height', v: fmt(B / altM, 2) }];
-    const rows = lines.map(l => ({ n: l.index, s: fmtM(l.start), e: fmtM(l.end), tc: deg3(l.tc), hdg: deg3(l.th), len: fmt(l.lenM, 0), gs: Math.round(l.gs), ph: l.nSt, iv: fmt(l.int, 1), t: C.fmtDuration(l.t / 60) }));
+    const rows = lines.map(l => ({ n: l.name, s: fmtM(l.start), e: fmtM(l.end), tc: deg3(l.tc), hdg: deg3(l.th), len: fmt(l.lenM, 0), gs: Math.round(l.gs), ph: l.nSt, iv: fmt(l.int, 1), t: C.fmtDuration(l.t / 60) }));
     const tables = [{ title: 'Flight lines (' + lines.length + ')', cols: [{ h: 'LINE', k: 'n' }, { h: 'START (MGRS)', k: 's' }, { h: 'END (MGRS)', k: 'e' }, { h: 'TC', k: 'tc' }, { h: 'HDG', k: 'hdg' }, { h: 'LENGTH m', k: 'len' }, { h: 'GS kt', k: 'gs' }, { h: 'PHOTOS', k: 'ph' }, { h: 'EVERY s', k: 'iv' }, { h: 'TIME', k: 't' }], rows,
       foot: { n: 'Σ', len: fmt(lineLen, 0), ph: photos, t: C.fmtDuration(lineTime / 60) } }];
     if (entry) {
       const l1 = lines[0], onT = Math.max(0, (entry.dist - 1000)) / (entry.gs * KT);
-      tables.unshift({ title: 'Entry — IP → line 1', cols: [{ h: 'POINT', k: 'p' }, { h: 'MGRS', k: 'm' }, { h: 'TC', k: 'tc' }, { h: 'HDG', k: 'hdg' }, { h: 'DIST km', k: 'd' }, { h: 'GS kt', k: 'gs' }, { h: 'T+', k: 't' }], rows: [
+      tables.unshift({ title: 'Entry — IP → line ' + lines[0].name, cols: [{ h: 'POINT', k: 'p' }, { h: 'MGRS', k: 'm' }, { h: 'TC', k: 'tc' }, { h: 'HDG', k: 'hdg' }, { h: 'DIST km', k: 'd' }, { h: 'GS kt', k: 'gs' }, { h: 'T+', k: 't' }], rows: [
         { p: 'IP', m: fmtM(entry.ll), tc: deg3(entry.tc), hdg: deg3(entry.th), d: fmt(entry.dist / 1000, 1), gs: Math.round(entry.gs), t: '00:00' },
-        { p: 'Camera ON — call 1 km before line 1', m: fmtM(l1.on), tc: deg3(l1.tc), hdg: deg3(l1.th), d: fmt(Math.max(0, entry.dist - 1000) / 1000, 1), gs: Math.round(l1.gs), t: mmss(onT) },
-        { p: 'Line 1 start', m: fmtM(l1.start), tc: deg3(l1.tc), hdg: deg3(l1.th), d: fmt(entry.dist / 1000, 1), gs: Math.round(l1.gs), t: mmss(entryT) }] });
+        { p: 'Camera ON — call 1 km before line ' + l1.name, m: fmtM(l1.on), tc: deg3(l1.tc), hdg: deg3(l1.th), d: fmt(Math.max(0, entry.dist - 1000) / 1000, 1), gs: Math.round(l1.gs), t: mmss(onT) },
+        { p: 'Line ' + l1.name + ' start', m: fmtM(l1.start), tc: deg3(l1.tc), hdg: deg3(l1.th), d: fmt(entry.dist / 1000, 1), gs: Math.round(l1.gs), t: mmss(entryT) }] });
     }
     const chg = lines.filter(l => l.sop);
     if (chg.length) {
       const cr = [];
       chg.forEach(l => {
-        const r = l.sop, e = r.ev, tag = (l.index - 1) + '→' + l.index, k = x => fmt(x / 1000, 2);
+        const r = l.sop, e = r.ev, tag = LNAME(l.index - 1) + '→' + l.name, k = x => fmt(x / 1000, 2);
         let onT = null, onD = null; for (let q = 0; q < r.pts.length; q++) { if (r.pts[q][2] >= e.ic2.t && LCh.dist([r.pts[q][0], r.pts[q][1]], l.s) <= 1000) { onT = r.pts[q][2]; onD = LCh.dist([r.pts[q][0], r.pts[q][1]], l.e); break; } }
         const eta = t => mmss(r.t - t);
-        cr.push({ n: tag, p: 'Line end · “หมดแนว” · break out ' + v.brk + '°', h: deg3(r.hdg.brk), xt: k(e.end.xa) + ' ←L' + (l.index - 1), d: k(e.end.dis), t: '00:00', e: eta(0) },
-          { n: '', p: 'Cross Track ' + v.xt + ' → roll out', h: deg3(r.hdg.roll), xt: k(e.roll.xa) + ' ←L' + (l.index - 1), d: k(e.roll.dis), t: mmss(e.roll.t), e: eta(e.roll.t) },
+        cr.push({ n: tag, p: 'Line end · “หมดแนว” · break out ' + v.brk + '°', h: deg3(r.hdg.brk), xt: k(e.end.xa) + ' ←' + LNAME(l.index - 1), d: k(e.end.dis), t: '00:00', e: eta(0) },
+          { n: '', p: 'Cross Track ' + v.xt + ' → roll out', h: deg3(r.hdg.roll), xt: k(e.roll.xa) + ' ←' + LNAME(l.index - 1), d: k(e.roll.dis), t: mmss(e.roll.t), e: eta(e.roll.t) },
           { n: '', p: 'Distance Next ' + v.dnext + ' → turn, ' + v.laob + '° AOB', h: deg3(r.hdg.dn), xt: k(e.dn.xt), d: k(e.dn.dis), t: mmss(e.dn.t), e: eta(e.dn.t) },
           { n: '', p: 'Cross Track ' + v.xi + ' → Intercept', h: deg3(r.hdg.ic), xt: k(e.ic.xt), d: k(e.ic.dis), t: mmss(e.ic.t), e: eta(e.ic.t) },
-          { n: '', p: 'Camera ON — 1 km before line ' + l.index, h: deg3(r.hdg.ic), xt: '', d: onD == null ? '' : k(onD), t: onT == null ? '—' : mmss(onT), e: onT == null ? '' : eta(onT) },
-          { n: '', p: 'Line ' + l.index + ' start', h: deg3(r.hdg.ic), xt: k(LCh.offs([r.pts[r.pts.length - 2][0], r.pts[r.pts.length - 2][1]], l.s, l.tc)), d: k(LCh.dist(l.s, l.e)), t: mmss(r.t), e: '00:00' });
+          { n: '', p: 'Camera ON — 1 km before line ' + l.name, h: deg3(r.hdg.ic), xt: '', d: onD == null ? '' : k(onD), t: onT == null ? '—' : mmss(onT), e: onT == null ? '' : eta(onT) },
+          { n: '', p: 'Line ' + l.name + ' start', h: deg3(r.hdg.ic), xt: k(LCh.offs([r.pts[r.pts.length - 2][0], r.pts[r.pts.length - 2][1]], l.s, l.tc)), d: k(LCh.dist(l.s, l.e)), t: mmss(r.t), e: '00:00' });
       });
       tables.push({ title: 'Line changes — GPS-296 readings (' + chg.length + ')', cols: [{ h: 'CHANGE', k: 'n' }, { h: 'WHEN', k: 'p' }, { h: 'HDG', k: 'h' }, { h: 'XTK km', k: 'xt' }, { h: 'DIS km', k: 'd' }, { h: 'ETA start', k: 'e' }, { h: 'T+', k: 't' }], rows: cr,
         foot: { n: 'Σ', p: 'XTK = cross track: from the line just flown until the Distance Next turn (“←L1”), then to the next line · DIS (Distance Next) = range to the END of the next line (the GPS next waypoint) · ETA start = time to the line start · T+ from “หมดแนว”' } });
@@ -23700,33 +23702,33 @@ MODS.photo = (function () {
     /* GPS waypoints */
     const wps = [];
     if (entry) wps.push({ nm: 'IP', ll: entry.ll });
-    lines.forEach(l => { if (lineMode || lines.length <= 30) { wps.push({ nm: 'L' + l.index + 'ON', ll: l.on }, { nm: 'L' + l.index + 'S', ll: l.start }, { nm: 'L' + l.index + 'E', ll: l.end }); } });
+    lines.forEach(l => { if (lineMode || lines.length <= 30) { wps.push({ nm: l.name + '-ON', ll: l.on }, { nm: l.name + '1', ll: l.start }, { nm: l.name + '2', ll: l.end }); } });
     tables.push({ title: 'GPS waypoints (' + wps.length + ')', cols: [{ h: 'NAME', k: 'nm' }, { h: 'MGRS', k: 'm' }, { h: 'LAT', k: 'la' }, { h: 'LON', k: 'lo' }], rows: wps.map(w => ({ nm: w.nm, m: fmtM(w.ll), la: w.ll[0].toFixed(5), lo: w.ll[1].toFixed(5) })) });
-    const csv = () => 'Name,MGRS,Lat,Lon,Note\n' + wps.map(w => [w.nm, fmtM(w.ll), w.ll[0].toFixed(6), w.ll[1].toFixed(6), /ON$/.test(w.nm) ? 'camera ON 1 km before the line' : (w.nm === 'IP' ? 'initial point' : (/S$/.test(w.nm) ? 'line start' : 'line end'))].join(',')).join('\n');
+    const csv = () => 'Name,MGRS,Lat,Lon,Note\n' + wps.map(w => [w.nm, fmtM(w.ll), w.ll[0].toFixed(6), w.ll[1].toFixed(6), /-ON$/.test(w.nm) ? 'camera ON 1 km before the line' : (w.nm === 'IP' ? 'initial point' : (/1$/.test(w.nm) ? 'line start' : 'line end'))].join(',')).join('\n');
     /* ---- animation: the whole route as samples ---- */
     const Rt = { t: [], x: [], y: [], h: [], k: [], gs: [], xt: [], dis: [], tag: [], sub: [], cam: [], eta: [], wpt: [], xw: [] };
     let clock = 0;
     const put = (t, x, y, h, k, gs, xt, dis, tag, sub, cm, eta, wpt, xw) => { Rt.xw.push(xw || ''); Rt.eta.push(eta == null ? -1 : Math.round(eta)); Rt.wpt.push(wpt || ''); Rt.t.push(+t.toFixed(1)); Rt.x.push(Math.round(x)); Rt.y.push(Math.round(y)); Rt.h.push(Math.round(h)); Rt.k.push(Math.round(k)); Rt.gs.push(Math.round(gs)); Rt.xt.push(Math.round(xt)); Rt.dis.push(Math.round(dis)); Rt.tag.push(tag); Rt.sub.push(sub); Rt.cam.push(cm ? 1 : 0); };
     const straight = (p0, p1, th, tc, gs, tag, sub, tl, tp, camFn, wpt, etaOn) => {
       const d = LCh.dist(p0, p1), dur = d / (gs * KT), n = Math.max(1, Math.ceil(dur / 2));
-      for (let j = 0; j <= n; j++) { const f = j / n, x = p0[0] + (p1[0] - p0[0]) * f, y = p0[1] + (p1[1] - p0[1]) * f, ds = LCh.dist([x, y], tp); put(clock + dur * f, x, y, th, tc, gs, LCh.offs([x, y], tl.s, tl.tc), ds, tag, sub, camFn(ds), etaOn ? dur * (1 - f) : null, wpt, 'L' + tl.index); }
+      for (let j = 0; j <= n; j++) { const f = j / n, x = p0[0] + (p1[0] - p0[0]) * f, y = p0[1] + (p1[1] - p0[1]) * f, ds = LCh.dist([x, y], tp); put(clock + dur * f, x, y, th, tc, gs, LCh.offs([x, y], tl.s, tl.tc), ds, tag, sub, camFn(ds), etaOn ? dur * (1 - f) : null, wpt, tl.name); }
       clock += dur;
     };
-    if (entry) straight(entry.xy, lines[0].s, entry.th, entry.tc, entry.gs, 'IP → LINE 1', 'approach', lines[0], lines[0].s, ds => ds <= 1000, 'L1 START', true);
+    if (entry) straight(entry.xy, lines[0].s, entry.th, entry.tc, entry.gs, 'IP → LINE ' + lines[0].name, 'approach', lines[0], lines[0].s, ds => ds <= 1000, lines[0].name + '1', true);
     lines.forEach((l, i) => {
-      straight(l.s, l.e, l.th, l.tc, l.gs, 'LINE ' + l.index, 'photographing · ' + l.nSt + ' exposures', l, l.e, () => true, 'L' + l.index + ' END', false);
+      straight(l.s, l.e, l.th, l.tc, l.gs, 'LINE ' + l.name, 'photographing · ' + l.nSt + ' exposures', l, l.e, () => true, l.name + '2', false);
       const nx = lines[i + 1]; if (!nx) return;
       if (nx.sop) {
         const r = nx.sop, e = r.ev;
         for (let q = 0; q < r.pts.length; q += 2) {
           const p = r.pts[q], t = p[2], q1 = r.pts[Math.min(q + 2, r.pts.length - 1)], dt = Math.max(0.5, q1[2] - t), gsq = Math.hypot(q1[0] - p[0], q1[1] - p[1]) / dt / KT;
-          const sub = t < e.roll.t ? 'break out ' + v.brk + '° from the line' : (t < e.dn.t ? 'rolled out · outbound to Distance Next (range to line ' + nx.index + ' end)' : (t < e.ic.t ? 'turn toward the next line' : (t < e.ic2.t ? 'intercept turn' : 'run-in to line ' + nx.index)));
+          const sub = t < e.roll.t ? 'break out ' + v.brk + '° from the line' : (t < e.dn.t ? 'rolled out · outbound to Distance Next (range to line ' + nx.name + ' end)' : (t < e.ic.t ? 'turn toward the next line' : (t < e.ic2.t ? 'intercept turn' : 'run-in to line ' + nx.name)));
           const ds = LCh.dist([p[0], p[1]], nx.e), dsS = LCh.dist([p[0], p[1]], nx.s);
-          put(clock + t, p[0], p[1], p[3], LCh.n360(Math.atan2(q1[0] - p[0], q1[1] - p[1]) * 180 / Math.PI), q < r.pts.length - 2 ? gsq : l.gs, (t < e.dn.t ? LCh.offs([p[0], p[1]], l.s, l.tc) : LCh.offs([p[0], p[1]], nx.s, nx.tc)), ds, 'LINE CHANGE ' + l.index + ' → ' + nx.index, sub, t >= e.ic2.t && dsS <= 1000, r.t - t, 'L' + nx.index + ' END', 'L' + (t < e.dn.t ? l.index : nx.index));
+          put(clock + t, p[0], p[1], p[3], LCh.n360(Math.atan2(q1[0] - p[0], q1[1] - p[1]) * 180 / Math.PI), q < r.pts.length - 2 ? gsq : l.gs, (t < e.dn.t ? LCh.offs([p[0], p[1]], l.s, l.tc) : LCh.offs([p[0], p[1]], nx.s, nx.tc)), ds, 'LINE CHANGE ' + l.name + ' → ' + nx.name, sub, t >= e.ic2.t && dsS <= 1000, r.t - t, nx.name + '2', (t < e.dn.t ? l.name : nx.name));
         }
         clock += r.t;
       } else {
-        const ds0 = LCh.dist(l.e, nx.s); straight(l.e, nx.s, l.th, LCh.brg(l.e, nx.s), l.gs, 'CONNECTOR ' + l.index + ' → ' + nx.index, 'straight connector', nx, nx.s, ds => ds <= 1000, 'L' + nx.index + ' START', true);
+        const ds0 = LCh.dist(l.e, nx.s); straight(l.e, nx.s, l.th, LCh.brg(l.e, nx.s), l.gs, 'CONNECTOR ' + l.name + ' → ' + nx.name, 'straight connector', nx, nx.s, ds => ds <= 1000, nx.name + '1', true);
       }
     });
     const animP = { ok: true, lines: lines.map(l => ({ s: l.s, e: l.e })), ip: entry ? entry.xy : null, T: clock, S: Rt };
