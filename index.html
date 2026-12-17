@@ -23243,10 +23243,17 @@ MODS.photo = (function () {
       { k: 'hdg', l: 'Heading', u: '° true', v: 90, min: 0, max: 359.9, show: isMan },
       { k: 'extend', l: 'Run-in / run-out', u: 'm', v: 0, min: 0, max: 20000 },
       { k: 'skip', l: 'Line skip (turn aid)', v: 1, min: 1, max: 4, step: 1, hint: '1 = adjacent' },
-      { k: 'bank', l: 'Turn bank angle', u: '°', v: 25, min: 5, max: 45 },
+      { k: 'bank', l: 'Turn bank angle', u: '°', v: 25, min: 5, max: 45, show: r => r.lc !== 'sop' },
+      { k: 'lc', l: 'Line change', t: 'sel', v: 'sop', wide: true, opts: [['sop', 'SOP — 30° break-out + Intercept (p.209)'], ['u', 'Generic — U-turn']] },
+      { k: 'brk', l: 'Break-out angle', u: '°', v: 30, min: 10, max: 90, show: r => r.lc === 'sop' },
+      { k: 'xt', l: 'Cross Track — roll out', u: 'km', v: 2.5, min: 0.1, max: 30, step: 0.1, show: r => r.lc === 'sop', hint: 'fig 2.5 · text 2' },
+      { k: 'dnext', l: 'Distance Next', u: 'km', v: 15, min: 1, max: 100, step: 0.5, show: r => r.lc === 'sop', hint: 'range to next line start' },
+      { k: 'laob', l: 'Line-change bank (AOB)', u: '°', v: 20, min: 5, max: 45, show: r => r.lc === 'sop' },
+      { k: 'xi', l: 'Cross Track — Intercept', u: 'km', v: 1, min: 0.1, max: 10, step: 0.1, show: r => r.lc === 'sop' },
       { k: 'stereo', l: 'Extend lines by one photo base (stereo coverage)', t: 'chk', v: true, wide: true },
       { k: 'strips', l: 'Show coverage strips', t: 'chk', v: true, wide: true },
-      { k: 'expo', l: 'Show exposure stations', t: 'chk', v: true, wide: true }] }),
+      { k: 'expo', l: 'Show exposure stations', t: 'chk', v: true, wide: true }],
+      note: 'Line change after the Phase Manual (ch.6 p.209, ch.15 p.305): after "หมดแนว หยุดถ่าย" fly <b>30° away from the next line</b>; at the planned <b>Cross Track</b> roll out parallel to the lines; at the planned <b>Distance Next</b> turn (20° AOB) toward the next line; at <b>Cross Track</b> 1 km turn to <b>Intercept</b> it. Cross Track and Distance Next are the GPS-296 readings to the next line; each manoeuvre starts when its value is reached. The p.209 figure shows 2.5 km and 1 km, the p.305 text says 2 km — check the value with the squadron. Wind is not applied.' }),
     { t: 'FLIR · known target', open: true, show: FL, fields: [
       { k: 'fgs', l: 'Airspeed (KIAS ≈ TAS)', u: 'kt', v: 95, min: 50, max: 200, hint: 'manual 90-100' },
       { k: 'falt', l: 'Height above the target', u: 'ft', v: 5000, min: 300, max: 25000, hint: 'as required' },
@@ -23299,13 +23306,44 @@ MODS.photo = (function () {
     const lines = plan.lines;
     if (lines.length > 600) return { fc: EMPTY_FC(), msgs: [MSG('e', lines.length + ' flight lines would be needed — the area is too large for this footprint. Raise the altitude or shrink the area.')], anim: animBlank };
     const toLL = (u, vv) => plan.frame.toLL([u * plan.d[0] + vv * plan.n[0], u * plan.d[1] + vv * plan.n[1]]);
-    const rTurn = C.radiusForBank(v.gs, v.bank);
+    const sopOn = v.lc === 'sop', rTurn = C.radiusForBank(v.gs, sopOn ? v.laob : v.bank), sopWarn = {}, sopMarks = [];
+    /* SOP line change (Phase Manual p.209). Frame: x along the line just flown, y toward the next line; every manoeuvre starts when its reading is reached. */
+    const sopLineChange = function (a, b) {
+      const R = rTurn, d2r = Math.PI / 180, pd = a.dir > 0 ? 1 : -1, sg = b.vAir >= a.vAir ? 1 : -1, Sx = Math.abs(b.vAir - a.vAir);
+      const uEnd = pd > 0 ? a.u2 : a.u1, uNext = b.dir > 0 ? b.u1 : b.u2, A = pd * (uNext - uEnd);
+      const xt = v.xt * 1000, dn = v.dnext * 1000, xi = v.xi * 1000, brk = v.brk;
+      let x = 0, y = 0, ph = 0; const pts = [[0, 0]], mk = {};
+      const fwd = len => { if (!(len > 0)) return; x += len * Math.cos(ph * d2r); y += len * Math.sin(ph * d2r); pts.push([x, y]); };
+      const turn = dphi => {
+        const sgn = dphi > 0 ? 1 : -1, cx = x - sgn * R * Math.sin(ph * d2r), cy = y + sgn * R * Math.cos(ph * d2r), n = Math.max(2, Math.ceil(Math.abs(dphi) / 5));
+        for (let i = 0; i < n; i++) { ph += dphi / n; x = cx + sgn * R * Math.sin(ph * d2r); y = cy - sgn * R * Math.cos(ph * d2r); pts.push([x, y]); }
+      };
+      turn(-brk);                                                    // break out, away from the next line
+      const yb = Sx - xt;
+      if (yb < y - 1) fwd((yb - y) / Math.sin(ph * d2r)); else sopWarn.xt = 'Cross Track ' + v.xt + ' km is not larger than the line spacing (' + Math.round(Sx) + ' m): the break-out cannot reach it — raise the Cross Track.';
+      mk.roll = [x, y];
+      turn(brk);                                                     // roll out parallel to the lines
+      const rng = Math.sqrt(Math.max(0, dn * dn - (Sx - y) * (Sx - y))), xd = A + rng;
+      if (xd > x) fwd(xd - x); else sopWarn.dn = 'Distance Next ' + v.dnext + ' km is reached before the roll-out is complete — raise Distance Next.';
+      mk.dn = [x, y];
+      turn(90);                                                      // toward the next line
+      const yi = Sx - xi;
+      if (yi > y) fwd(yi - y); else sopWarn.xe = 'Cross Track ' + v.xi + ' km for the intercept is too small for this spacing and bank — the aircraft is already inside it after the turn.';
+      mk.ic = [x, y];
+      turn(90);                                                      // intercept, now flying the next line direction
+      if (xi < R) sopWarn.xi = 'Turn radius ' + Math.round(R) + ' m at ' + v.laob + '° bank is larger than the intercept Cross Track (' + Math.round(xi) + ' m): the aircraft overshoots — use a larger Cross Track or more bank.';
+      const run = Math.hypot(x - A, y - Sx);
+      if (run < 1000) sopWarn.run = 'Run-in to the next line start is only ' + Math.round(run) + ' m — the camera call needs 1 km before the line.';
+      const ll = q => toLL(uEnd + pd * q[0], a.vAir + sg * q[1]), out = pts.map(ll).concat([b.start]);
+      let len = 0; for (let i = 1; i < out.length; i++) len += C.haversine(out[i - 1], out[i]);
+      return { pts: out, len, roll: ll(mk.roll), dn: ll(mk.dn), ic: ll(mk.ic), run };
+    };
     let lineLen = 0, photos = 0, turnLen = 0, stationsAll = [];
     lines.forEach((l, i) => {
       lineLen += l.lenM;
       const st = C.exposureStations(l, B); photos += st.length; l.nSt = st.length;
       if (v.expo) st.forEach(u => stationsAll.push(toLL(u, l.vAir)));
-      if (i > 0) { const dv = Math.abs(l.vAir - lines[i - 1].vAir); turnLen += dv > 1 ? C.uTurnLength(dv, rTurn) : C.haversine(lines[i - 1].end, l.start); }
+      if (i > 0) { const dv = Math.abs(l.vAir - lines[i - 1].vAir); if (sopOn && dv > 1) { l.sop = sopLineChange(lines[i - 1], l); turnLen += l.sop.len; } else turnLen += dv > 1 ? C.uTurnLength(dv, rTurn) : C.haversine(lines[i - 1].end, l.start); }
     });
     const totalLen = lineLen + turnLen, tFlight = totalLen / gsMps, interval = B / gsMps, area = ringAreaM2(ring);
     const feats = [F.poly(ring.concat([ring[0]]), { name: 'Target area', description: fmt(area / 1e4, 1) + ' ha', folder: 'Target', stroke: '#ffb020', 'stroke-width': 2.5, dash: '7 5', fill: '#ffb020', 'fill-opacity': 0.06, noMap: true })];
@@ -23315,7 +23353,10 @@ MODS.photo = (function () {
     });
     lines.forEach((l, i) => {
       feats.push(F.line([l.start, l.end], { name: 'Line ' + l.index + ' · ' + pad3(C.bearing(l.start, l.end)) + '°', description: 'Length ' + Math.round(l.lenM) + ' m · ' + l.nSt + ' exposures · ' + v.alt + ' ft AGL', folder: 'Flight lines', alt_m: altM, stroke: '#3dd6f5', 'stroke-width': 2.5, tip: 'Line ' + l.index + ' · ' + Math.round(l.lenM) + ' m · ' + l.nSt + ' photos' }));
-      if (i > 0) feats.push(F.line([lines[i - 1].end, l.start], { name: 'Turn ' + i + '→' + l.index, folder: 'Turns', alt_m: altM, stroke: '#ffb020', 'stroke-opacity': 0.7, 'stroke-width': 1.5, dash: '4 5' }));
+      if (i > 0 && l.sop) {
+        feats.push(F.line(l.sop.pts, { name: 'Line change ' + i + '→' + l.index, description: 'SOP: break-out ' + v.brk + '° · roll-out at Cross Track ' + v.xt + ' km · Distance Next ' + v.dnext + ' km · Intercept at Cross Track ' + v.xi + ' km · ' + Math.round(l.sop.len) + ' m', folder: 'Turns', alt_m: altM, stroke: '#ffb020', 'stroke-opacity': 0.8, 'stroke-width': 1.6, dash: '4 5' }));
+        if (lines.length <= 12) [['roll', 'Roll-out · XT ' + v.xt + ' km'], ['dn', 'Distance Next ' + v.dnext + ' km'], ['ic', 'Intercept · XT ' + v.xi + ' km']].forEach(([key, nm]) => feats.push(F.pt(l.sop[key], { name: nm + ' (' + i + '→' + l.index + ')', cls: 'dot', r: 3, stroke: '#ffb020', folder: 'Line change points', alt_m: altM })));
+      } else if (i > 0) feats.push(F.line([lines[i - 1].end, l.start], { name: 'Turn ' + i + '→' + l.index, folder: 'Turns', alt_m: altM, stroke: '#ffb020', 'stroke-opacity': 0.7, 'stroke-width': 1.5, dash: '4 5' }));
       if (lines.length <= 40) feats.push(F.pt(l.start, { cls: 'lbl', tone: 'cyan', label: '' + l.index, noExport: true, noFit: true }));
     });
     feats.push(F.pt(lines[0].start, { name: 'Start', cls: 's', label: 'S', size: 20, stroke: '#4ade80', folder: 'Markers' }));
@@ -23333,7 +23374,12 @@ MODS.photo = (function () {
     msgs.push(MSG('i', info));
     msgs.push(MSG('i', 'Line heading ' + pad3(hdg) + '° / ' + pad3(hdg + 180) + '° (' + (v.hdgMode === 'auto' ? 'longest edge' : 'manual') + ') · spacing ' + fmt(S, 0) + ' m · photo base ' + fmt(B, 0) + ' m.'));
     if (interval < 2) msgs.push(MSG('w', 'Exposure interval ' + fmt(interval, 2) + ' s — check that your camera and storage can sustain this rate (reduce speed or raise altitude).'));
-    if (v.skip === 1 && S < 2 * rTurn) msgs.push(MSG('i', 'Line spacing ' + fmt(S, 0) + ' m is below the ' + fmt(2 * rTurn, 0) + ' m turn diameter at ' + v.bank + '° bank: expect a racetrack-style turn or use a line skip of 2–3.'));
+    if (sopOn && lines.length > 1) {
+      const cn = lines.filter(l => l.sop), extra = cn.length ? cn.reduce((t, l) => t + l.sop.len, 0) / cn.length : 0;
+      msgs.push(MSG('i', 'SOP line change (Phase Manual p.209): ' + v.brk + '° break-out away from the next line → roll out at Cross Track ' + v.xt + ' km → turn at Distance Next ' + v.dnext + ' km (' + v.laob + '° AOB, radius ' + Math.round(rTurn) + ' m) → Intercept at Cross Track ' + v.xi + ' km. About ' + fmt(extra / 1000, 1) + ' km and ' + C.fmtDuration(extra / gsMps / 60) + ' per line change.'));
+      Object.keys(sopWarn).forEach(k => msgs.push(MSG('w', sopWarn[k])));
+    }
+    if (!sopOn && v.skip === 1 && S < 2 * rTurn) msgs.push(MSG('i', 'Line spacing ' + fmt(S, 0) + ' m is below the ' + fmt(2 * rTurn, 0) + ' m turn diameter at ' + v.bank + '° bank: expect a racetrack-style turn or use a line skip of 2–3.'));
     if (altM / W > 4) msgs.push(MSG('w', 'Very narrow footprint relative to altitude — check the sensor data.'));
     const kpis = [{ k: 'GSD', v: gsdTxt, u: 'cm', cls: 'hi' }, { k: 'Strip width', v: fmt(W, 0), u: 'm' }, { k: 'Line spacing', v: fmt(S, 0), u: 'm' }, { k: 'Photo base', v: fmt(B, 0), u: 'm' },
       { k: 'Exposure interval', v: fmt(interval, 2), u: 's', cls: interval < 2 ? 'warn' : '' }, { k: 'Flight lines', v: lines.length }, { k: 'Photographs', v: photos.toLocaleString('en-US') },
