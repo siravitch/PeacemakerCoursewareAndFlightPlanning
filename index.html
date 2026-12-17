@@ -2934,6 +2934,72 @@ select.frm-in{padding:5px 6px}
   html[data-frm="1"] .frm-call i{border:1px solid #666}
   html[data-frm="1"] .frm-bk{break-inside:avoid}
 }
+
+/* ---------- HOME · main menu (shown on start; the tabs, Panels and Help are hidden while it is open) ---------- */
+#home{display:none;position:absolute;inset:0;z-index:15;overflow-y:auto;background:var(--bg);padding:96px 12px 40px;-webkit-overflow-scrolling:touch}
+html[data-home="1"] #home{display:block}
+html[data-home="1"] #sheetbar{display:none!important}
+html[data-home="1"] #tabs,html[data-home="1"] #btn-hud,html[data-home="1"] #btn-help,html[data-home="1"] #btn-home{display:none!important}
+html[data-home="1"] #top{height:68px}
+html[data-home="1"] #top .brand{flex:1 1 auto;min-width:0}
+html[data-home="1"] .brand img#brand-logo{height:48px}
+html[data-home="1"] .brand div{display:block!important;min-width:0}
+html[data-home="1"] .brand b{font-size:clamp(20px,3.2vw,32px);letter-spacing:.14em;line-height:1.1;overflow:hidden;text-overflow:ellipsis}
+html[data-home="1"] .brand small{display:block!important;font-size:11px;letter-spacing:.3em;margin-top:4px;overflow:hidden;text-overflow:ellipsis}
+.hm-only{display:none}
+html[data-home="1"] .hm-only{display:inline}
+.hm-wrap{max-width:1180px;margin:0 auto}
+.hm-cont{display:inline-flex;align-items:center;gap:10px;border-radius:12px;padding:6px 10px}
+.hm-lbl{color:var(--dim);font-size:11.5px;letter-spacing:.14em;text-transform:uppercase}
+.hm-pnl{border-radius:14px;padding:6px 18px 20px;margin-top:16px}
+.hm-sec{margin:16px 4px 12px;display:flex;align-items:center;gap:12px}
+.hm-sec i{width:9px;height:9px;border-radius:2px;background:var(--c);display:inline-block;box-shadow:0 0 12px var(--c)}
+.hm-sec h2{margin:0;font-size:15px;letter-spacing:.06em;font-weight:700}
+.hm-sec em{flex:1;height:1px;background:linear-gradient(90deg,var(--line2),transparent)}
+.hm-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
+.hm-pre{--c:var(--green)} .hm-plan{--c:var(--amber)} .hm-learn{--c:var(--cyan)}
+.hm-pnl:has(.hm-pre){--c:var(--green)} .hm-pnl:has(.hm-plan){--c:var(--amber)} .hm-pnl:has(.hm-learn){--c:var(--cyan)}
+.hm-card{position:relative;text-align:left;display:flex;flex-direction:column;gap:10px;min-height:168px;padding:16px 16px 14px;color:var(--ink);font:inherit;cursor:pointer;
+  border:1px solid var(--line2);border-radius:14px;background:linear-gradient(180deg,rgba(17,30,42,.92),rgba(14,24,34,.88));transition:transform .16s,border-color .16s,box-shadow .16s;overflow:hidden}
+.hm-card::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:var(--c);opacity:.75}
+.hm-card::after{content:"";position:absolute;right:-40px;top:-40px;width:120px;height:120px;border-radius:50%;background:var(--c);opacity:.05;transition:opacity .16s;pointer-events:none}
+.hm-card:hover,.hm-card:focus-visible{transform:translateY(-3px);border-color:var(--c);box-shadow:0 10px 30px rgba(0,0,0,.45),0 0 0 1px var(--c) inset,0 0 26px -6px var(--c);outline:none}
+.hm-card:hover::after{opacity:.12}
+.hm-ic{width:48px;height:48px;border-radius:12px;display:grid;place-items:center;border:1px solid color-mix(in srgb,var(--c) 45%,transparent);background:color-mix(in srgb,var(--c) 11%,transparent)}
+.hm-ic svg{width:27px;height:27px;fill:none;stroke:var(--c);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.hm-k{position:absolute;right:12px;top:14px;font-family:var(--mono);font-size:11px;color:var(--mute);border:1px solid var(--line2);border-bottom-width:2px;border-radius:5px;padding:0 6px;line-height:19px;background:var(--bg2)}
+.hm-tx{display:contents}
+.hm-card b{font-size:17px;letter-spacing:.02em}
+.hm-card p{margin:0;color:var(--mute);font-size:12.5px;line-height:1.5}
+.hm-foot{margin:22px 4px 0;color:var(--dim);font-size:11.5px;line-height:1.6;border-top:1px solid var(--line);padding-top:14px}
+@media (max-width:900px){
+  html[data-home="1"] #top{height:60px}
+  #home{padding-top:80px}
+  .hm-pnl{padding:4px 12px 14px;margin-top:12px}
+  .hm-grid{grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px}
+  .hm-card{min-height:0;flex-direction:row;align-items:flex-start;gap:12px;padding:12px 12px 12px 14px}
+  .hm-ic{flex:none;width:42px;height:42px}
+  .hm-tx{display:flex;flex-direction:column;gap:3px;min-width:0;padding-right:26px}
+  .hm-k{top:10px}
+}
+@media (max-width:640px){
+  html[data-home="1"] #top{height:56px}
+  html[data-home="1"] .brand img#brand-logo{height:36px}
+  html[data-home="1"] .brand b{font-size:clamp(13px,3.8vw,15px);letter-spacing:.08em;line-height:1.15;white-space:normal;overflow:visible}   /* two lines on a phone */
+  html[data-home="1"] .brand small{display:none!important}
+  #home{padding-top:76px}
+  .hm-grid{grid-template-columns:1fr}
+}
+@media (max-height:520px) and (orientation:landscape){
+  html[data-home="1"] #top{height:48px}
+  html[data-home="1"] .brand small{display:none!important}
+  html[data-home="1"] .brand b{font-size:16px}
+  #home{padding-top:68px}
+}
+@media (hover:none){ .hm-k{display:none} .hm-tx{padding-right:0} }
+@media (min-width:901px){ .hm-tx{display:contents} }
+@media (prefers-reduced-motion:reduce){ .hm-card,.hm-card::after{transition:none} .hm-card:hover,.hm-card:focus-visible{transform:none} }
+@media print{ #home{display:none!important} }
 </style>
 </head>
 <body class="m-0 overflow-hidden bg-tac-bg font-tac text-slate-200">
@@ -2947,8 +3013,9 @@ select.frm-in{padding:5px 6px}
   <header id="top" class="glass pointer-events-auto absolute left-3 right-3 top-3 z-20 flex h-12 items-center gap-3 rounded-xl px-3 shadow-2xl backdrop-blur-md">
     <div class="brand flex flex-none items-center gap-2.5">
       <svg id="brand-ico" viewBox="-33 -33 66 66" aria-hidden="true"></svg>
-      <div><b>AU-23A MISSION PLANNER</b><small>PEACEMAKER · FLIGHT TRAINING</small></div>
+      <div><b>AU-23A MISSION PLANNER</b><small>PEACEMAKER · FLIGHT TRAINING<span class="hm-only"> CENTER</span></small></div>
     </div>
+    <button class="btn sm" id="btn-home" type="button" title="Main menu">☰ Menu</button>
     <nav id="tabs" role="tablist" aria-label="Mission modules" class="flex min-w-0 flex-1 gap-1 overflow-x-auto"></nav>
     <div class="top-r flex flex-none items-center gap-2.5">
       <div id="clock" class="mono" aria-label="UTC and Thailand time clock"></div>
@@ -2957,6 +3024,9 @@ select.frm-in{padding:5px 6px}
       <button class="btn sm pri" id="btn-all" type="button" title="Export all six missions as one KML (the courseware has no map data)">Export all KML</button>
     </div>
   </header>
+
+  <!-- main menu: the first page (built from the module list by buildHome) -->
+  <div id="home" class="pointer-events-auto" aria-label="Main menu"></div>
 
   <!-- left: mission inputs -->
   <aside id="side" class="panel glass pointer-events-auto absolute bottom-3 left-3 top-[68px] z-10 flex w-[var(--lw)] flex-col rounded-xl shadow-2xl backdrop-blur-md" aria-label="Mission inputs">
@@ -35796,6 +35866,7 @@ const App = (function () {
 
   A.activate = function (id) {
     if (!MODS[id]) id = 'nav';
+    Home.hide();
     Mode.clear();
     const prev = MODS[A.active];
     if (prev) { map.removeLayer(prev.out); prev.editors.forEach(e => { if (e.setActive) e.setActive(false); map.removeLayer(e.group); }); }
@@ -35861,6 +35932,49 @@ const App = (function () {
         h('span', { html: '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICON[id] + '</svg>' }), h('span', { class: 'tt' }, h('b', null, M.short), h('i', null, M.th)), h('kbd', null, keyLab(id))));
     });
   }
+  /* ---- HOME · the main menu (first page). Cards are built from MODS, grouped; a card opens its module, ☰ Menu comes back. ---- */
+  const HOME_GROUPS = [
+    ['Pre-flight', 'pre', ['brf', 'mcd', 'wb']],
+    ['Mission planning', 'plan', ['nav', 'photo', 'bcast', 'tact', 'banner', 'rain', 'leaf', 'supply']],
+    ['Learn & train', 'learn', ['course', 'ifr', 'frm']]
+  ];
+  const HOME_DESC = {
+    brf: 'Pre-flight briefing slides and topic checklist', mcd: 'Mission card and minimap with per-box times', wb: 'Weight, balance and fuel (kg / lb / US gal)',
+    nav: 'Cross-country route: TC, WCA, GS, time and fuel for every leg', photo: 'AP survey lines, FLIR known-target run, moving-target tracking, search patterns',
+    bcast: 'Loudspeaker orbit or route pass with wind correction', tact: 'CP → IP → Target: ingress, attack heading, time on target, egress break',
+    banner: 'Banner / target towing route, release point and show-time mode', rain: 'Formation powder run, hygroscopic flares and patterns',
+    leaf: 'Release point with wind drift; 1 min and 10 s calls', supply: 'LCLA release distance, 5 · 3 · 1 min calls and max cargo',
+    course: 'Interactive lessons from the 501 Sqn manuals', ifr: 'Instrument flying trainer', frm: 'Formation flying'
+  };
+  const Home = {
+    on: () => document.documentElement.dataset.home === '1',
+    show() {
+      document.documentElement.dataset.home = '1';
+      const hm = $('#home'), c = $('#hm-cont');
+      if (hm) hm.scrollTop = 0;
+      if (c && MODS[A.active]) c.lastChild.textContent = MODS[A.active].short;
+    },
+    hide() { document.documentElement.dataset.home = '0'; }
+  };
+  function buildHome() {
+    const hm = $('#home'); if (!hm) return;
+    const wrap = h('div', { class: 'hm-wrap' });
+    wrap.append(h('div', { class: 'hm-cont glass' }, h('span', { class: 'hm-lbl' }, 'Continue'),
+      h('button', { id: 'hm-cont', class: 'btn pri sm', type: 'button', title: 'Back to the module you were in', onclick: () => Home.hide() }, '▶ ', 'Navigation')));
+    HOME_GROUPS.forEach(g => {
+      const grid = h('div', { class: 'hm-grid hm-' + g[1] });
+      g[2].forEach(id => {
+        const M = MODS[id]; if (!M) return;
+        grid.append(h('button', { class: 'hm-card', type: 'button', 'data-id': id, title: M.en + '  [' + keyLab(id) + ']', onclick: () => A.activate(id) },
+          h('span', { class: 'hm-ic', html: '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICON[id] + '</svg>' }),
+          h('span', { class: 'hm-tx' }, h('b', null, M.short), h('p', null, HOME_DESC[id] || M.en)),
+          h('kbd', { class: 'hm-k' }, keyLab(id))));
+      });
+      wrap.append(h('section', { class: 'hm-pnl glass' }, h('div', { class: 'hm-sec' }, h('i'), h('h2', null, g[0]), h('em')), grid));
+    });
+    wrap.append(h('div', { class: 'hm-foot' }, 'Planning aid only — verify every result against the T.O. and approved procedures. Keyboard shortcuts (1–9, 0, W, B, M, O) still work.'));
+    hm.replaceChildren(wrap);
+  }
   /* ---- floating panels: collapse, HUD on/off, bottom sheets on narrow screens ---------------- */
   const root = document.documentElement;
   const lsGet = k => { try { return localStorage.getItem('mission-planner.' + k); } catch (e) { return null; } };
@@ -35923,6 +36037,7 @@ const App = (function () {
     ORDER.forEach((id, i) => setupModule(MODS[id], i));
     CW.init();
     buildTabs();
+    buildHome(); { const b = $('#btn-home'); if (b) b.onclick = () => Home.show(); }
     ANIM.attach($('#anim'));
     ANIM.hooks.push((t, p) => { const M = MODS[A.active]; if (M && M.onFrame) M.onFrame(t, p); });
     ORDER.forEach(id => A.recalc(id));
@@ -35969,6 +36084,7 @@ const App = (function () {
     syncClock().then(tick); tick(); setInterval(tick, 1000); setInterval(syncClock, 30 * 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - chk > 5 * 60000) syncClock(); });
     let tab = 'nav'; try { tab = localStorage.getItem('mission-planner.tab') || 'nav'; } catch (e) { /* ignore */ }
     A.activate(MODS[tab] ? tab : 'nav');
+    Home.show();                                                  // the first page is the main menu; 'Continue' returns to the saved tab
     document.documentElement.dataset.ready = '1';
   };
   return A;
