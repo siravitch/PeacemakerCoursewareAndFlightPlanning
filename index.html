@@ -10100,7 +10100,7 @@ const FIG41 = (function () {
       const climbPen = Math.max(0, tClimb / 60 * (cff - ff));                            // extra fuel of the climb compared with cruise
       const usable = (o.fob || 0) - floorF - climbPen; endur = usable > 0 ? usable / ff * 60 : 0;       // minutes of cruise
       if (!(o.fob > 0)) { /* no fuel figure → no PNR */ }
-      else if (usable <= 0) out.msgs.push({ t: 'e', x: 'Fuel on board is not above ' + (floorF > resF ? 'BINGO' : 'reserve') + ' fuel (' + Math.round(floorF) + ' kg + climb) — there is no point of no return: you cannot leave the field.' });
+      else if (usable <= 0) out.msgs.push({ t: 'e', x: 'Fuel on board is not above ' + (floorF > resF ? 'BINGO' : 'reserve') + ' fuel (' + Math.round(floorF / (o.fuK || 1)) + ' ' + (o.fuL || 'kg') + ' + climb) — there is no point of no return: you cannot leave the field.' });
       else {
         const f = s => timeBetween(0, s, gsX) + timeBetween(0, s, gsB);
         if (f(D) < endur) out.msgs.push({ t: 'i', x: 'PNR is beyond the destination: the fuel allows the return trip from ' + legs[n - 1].to + ' (endurance ' + fmtDuration(endur) + ' vs ' + fmtDuration(f(D)) + ' needed out + back).' });
@@ -22761,6 +22761,53 @@ const defWp = i => 'WP' + (i + 1);
 /* ==========================================================================
    1 · NAVIGATION FLIGHT
    ========================================================================== */
+/* ==========================================================================
+   FUEL UNIT of a planner tab (Navigation · Towing · Rainmaking)
+   The tabs compute in kg. This adds one "Fuel unit" box (kg / lb / US gal): every fuel box of the tab is typed and shown
+   in it, the typed numbers are converted to kg before the calculation, and the results (KPIs, tables, messages, CSV) are
+   written back in the same unit. Changing the unit converts the numbers already typed. JP-4 = 6.5 lb per US gal (the T.O.).
+   ========================================================================== */
+const FUEL_KG = { gal: 6.5 * 0.45359237, lb: 0.45359237, kg: 1 }, FUEL_LBL = { gal: 'US gal', lb: 'lb', kg: 'kg' };
+let FUCUR = 'kg';                                                   // the fuel unit of the tab being calculated
+const fuN = kg => kg / FUEL_KG[FUCUR];
+const fuv = (kg, d) => fmt(fuN(kg), FUCUR === 'gal' && d < 1 ? 1 : d);
+const fuL = () => FUEL_LBL[FUCUR];
+const fuq = (kg, d) => fuv(kg, d) + ' ' + fuL();
+const fuT = () => (FUCUR === 'gal' ? 'USgal' : FUCUR);
+function fuelUnitize(M, secTitle, qty, flow) {
+  const keys = qty.concat(flow), fld = {};
+  M.sections.forEach(sc => sc.fields.forEach(f => { if (keys.indexOf(f.k) >= 0) fld[f.k] = f; }));
+  keys.forEach(k => { const f = fld[k]; f.kind = qty.indexOf(k) >= 0 ? 'q' : 'f'; f.kg0 = { min: f.min, max: f.max, hint: f.hint }; });
+  let cur = 'kg';
+  const apply = (val, convert) => {
+    const kN = FUEL_KG[val], kO = FUEL_KG[cur];
+    keys.forEach(k => {
+      const f = fld[k], c = M.inputs[k], g = f.kg0;
+      if (convert) { const x = parseFloat(c.value); if (Number.isFinite(x)) c.value = String(+(x * kO / kN).toFixed(val === 'gal' ? 2 : 1)); }
+      f.min = g.min == null ? undefined : Math.floor(g.min / kN * 100) / 100;
+      f.max = g.max == null ? undefined : Math.ceil(g.max / kN * 10) / 10;
+      if (f.min == null) c.removeAttribute('min'); else c.min = f.min;
+      if (f.max == null) c.removeAttribute('max'); else c.max = f.max;
+      const u = f.wrap.querySelector('.u'); if (u) u.textContent = FUEL_LBL[val] + (f.kind === 'f' ? '/h' : '');
+      const em = f.el.querySelector('label em'); if (em && g.hint && /481 kg/.test(g.hint)) em.textContent = g.hint.replace('481 kg', fmt(481 / kN, val === 'gal' ? 1 : 0) + ' ' + FUEL_LBL[val]);
+    });
+    cur = val;
+  };
+  const sec = M.sections.find(sc => sc.t === secTitle), first = sec.fields.findIndex(f => keys.indexOf(f.k) >= 0);
+  sec.fields.splice(Math.max(0, first - (secTitle === 'Aircraft & fuel' ? 1 : 0)), 0, { k: 'fuU', l: 'Fuel unit', t: 'sel', v: 'kg', wide: true,
+    opts: [['kg', 'kg'], ['lb', 'lb (the T.O. weights)'], ['gal', 'US gal (the T.O. charts · JP-4 6.5 lb/gal)']], hint: 'all fuel boxes and results of this tab',
+    onset: (val, m, init) => { if (FUEL_KG[val]) apply(val, !init); } });
+  const orig = M.compute;
+  M.compute = function (v) {
+    const u = FUEL_KG[v.fuU] ? v.fuU : 'kg', k = FUEL_KG[u], w = Object.assign({}, v);
+    keys.forEach(x => { w[x] = v[x] * k; });
+    const prev = FUCUR; FUCUR = u;
+    let r; try { r = orig.call(M, w); } finally { FUCUR = prev; }
+    if (r && r.csv) { const c0 = r.csv; r.csv = () => { const sv = FUCUR; FUCUR = u; try { return c0(); } finally { FUCUR = sv; } }; }
+    return r;
+  };
+}
+
 MODS.nav = (function () {
   const M = {
     id: 'nav', en: 'Navigation Flight', th: 'การบินเดินทาง', short: 'Navigation',
@@ -22809,7 +22856,7 @@ MODS.nav = (function () {
     if (wps.length < 2) return { fc: EMPTY_FC(), empty: 'Add <b>at least two waypoints</b> on the map (or in the table) to build the NavLog.', anim: { id: 'nav', params: { ok: false, tc: 0, reason: 'No route yet', tas: 1, wd: 0, ws: 0, rel: 0, wca: 0, th: 0, gs: 1 } } };
     const ovr = String(v.terrOvr || '').split(/[\s,;]+/).filter(Boolean).map(x => parseFloat(x));
     const plan = C.navProfile({ wps, tas: v.tas, ff: v.ff, reserveMin: v.reserve, wd: v.wd, ws: v.ws, varE: v.varE, depMin: v.etd, fob: v.fob,
-      cruiseAlt: v.cruiseAlt, depElev: v.depElev, dstElev: v.dstElev, roc: v.roc, climbTas: v.climbTas, descMethod: v.descMethod, rod: v.rod, climbFf: v.climbFf, descFf: v.descFf, bingo: v.bingo, terrain: v.terrain, mountain: v.mountain, terrOvr: ovr });
+      cruiseAlt: v.cruiseAlt, depElev: v.depElev, dstElev: v.dstElev, roc: v.roc, climbTas: v.climbTas, descMethod: v.descMethod, rod: v.rod, climbFf: v.climbFf, descFf: v.descFf, bingo: v.bingo, fuK: FUEL_KG[FUCUR], fuL: FUEL_LBL[FUCUR], terrain: v.terrain, mountain: v.mountain, terrOvr: ovr });
     const legs = plan.legs, T = plan.totals, msgs = [];
     M.sel = Math.min(Math.max(M.sel, 0), legs.length - 1);
     plan.warnings.forEach(w => msgs.push(MSG('e', w)));
@@ -22817,7 +22864,7 @@ MODS.nav = (function () {
     const feats = [];
     legs.forEach((l, i) => {
       const A = [wps[i].lat, wps[i].lon], B = [wps[i + 1].lat, wps[i + 1].lon], sel = i === M.sel;
-      const desc = l.ok ? 'TC ' + deg3(l.tc) + ' · WCA ' + sgn(l.wca, 1) + '° · TH ' + deg3(l.th) + ' · MH ' + deg3(l.mh) + '\nGS ' + fmt(l.gs, 0) + ' kt · ' + fmt(l.distNm, 1) + ' NM · ETE ' + C.fmtDuration(l.eteMin) + ' · fuel ' + fmt(l.fuel, 1) + ' kg' + (l.msa ? ' · safety altitude ' + l.msa.toLocaleString('en-US') + ' ft' : '') : l.from + ' → ' + l.to + ': no solution';
+      const desc = l.ok ? 'TC ' + deg3(l.tc) + ' · WCA ' + sgn(l.wca, 1) + '° · TH ' + deg3(l.th) + ' · MH ' + deg3(l.mh) + '\nGS ' + fmt(l.gs, 0) + ' kt · ' + fmt(l.distNm, 1) + ' NM · ETE ' + C.fmtDuration(l.eteMin) + ' · fuel ' + fuq(l.fuel, 1) + (l.msa ? ' · safety altitude ' + l.msa.toLocaleString('en-US') + ' ft' : '') : l.from + ' → ' + l.to + ': no solution';
       feats.push(F.line([A, B], { name: 'Leg ' + l.i + ' · ' + l.from + ' → ' + l.to, description: desc, folder: 'Route', stroke: l.ok ? (sel ? '#ffb020' : '#3dd6f5') : '#ff5d5d', 'stroke-width': sel ? 4.5 : 3, dash: l.ok ? null : '6 6', tip: 'Leg ' + l.i + ': ' + desc.replace(/\n/g, '<br>') }));
       const mid = C.destination(A, l.tc, C.nm2m(l.distNm) / 2);
       feats.push(F.pt(mid, { cls: 'lbl', tone: sel ? 'amber' : 'cyan', label: l.ok ? 'MC ' + deg3(((l.tc - v.varE) % 360 + 360) % 360) + ' · ' + fmt(l.distNm, 1) + ' NM · ETE ' + C.fmtDuration(l.eteMin) : deg3(l.tc) + ' · ' + fmt(l.distNm, 1) + ' NM', noExport: true, noFit: true }));
@@ -22825,11 +22872,11 @@ MODS.nav = (function () {
     wps.forEach((w, i) => feats.push(F.pt([w.lat, w.lon], { name: w.name, description: 'Waypoint ' + (i + 1) + '\n' + w.lat.toFixed(5) + ', ' + w.lon.toFixed(5) + (w.alt != null && i > 0 && i < wps.length - 1 ? '\nPlanned altitude ' + Math.round(w.alt).toLocaleString('en-US') + ' ft' : ''), folder: 'Waypoints', stroke: i === 0 ? '#4ade80' : (i === wps.length - 1 ? '#ff5d5d' : '#ffb020'), noMap: true })));
     if (legs[0] && legs[0].ok) feats.push(F.pt(C.destination([wps[0].lat, wps[0].lon], legs[0].tc, C.nm2m(legs[0].distNm) * 0.14), { cls: 'ac', hdg: legs[0].th, noExport: true, noFit: true, size: 40 }));
     const hasB = v.bingo > T.reserveFuel, need = T.tripFuel + Math.max(T.reserveFuel, v.bingo || 0), short = need - v.fob, kA = n => Math.round(n).toLocaleString('en-US');
-    cps.forEach(c => feats.push(F.pt([c.lat, c.lon], { name: c.id + ' — ' + kA(c.alt) + ' ft · ' + fmt(c.distNm, 1) + ' NM from ' + wps[0].name, description: c.note + '\nLeg ' + c.leg + ' · ' + fmt(c.distNm, 1) + ' NM from ' + wps[0].name + ', ' + fmt(c.toGoNm, 1) + ' NM to go\nTime ' + C.fmtDuration(c.cumMin) + ' · ETA ' + c.eta + ' · ' + kA(c.alt) + ' ft\nFuel remaining ' + fmt(c.fuelRem, 0) + ' kg', folder: 'Critical points', stroke: CPC[c.id], cls: 'cpm', cp: c.id, sub: kA(c.alt) + ' ft · ' + fmt(c.distNm, 1) + ' NM', noFit: true,
-      tip: '<b>' + c.id + '</b> · ' + c.note + '<br>' + kA(c.alt) + ' ft · ' + fmt(c.distNm, 1) + ' NM from ' + wps[0].name + ' (' + fmt(c.toGoNm, 1) + ' to go)<br>' + C.fmtDuration(c.cumMin) + ' · ETA ' + c.eta + ' · fuel ' + fmt(c.fuelRem, 0) + ' kg' })));
+    cps.forEach(c => feats.push(F.pt([c.lat, c.lon], { name: c.id + ' — ' + kA(c.alt) + ' ft · ' + fmt(c.distNm, 1) + ' NM from ' + wps[0].name, description: c.note + '\nLeg ' + c.leg + ' · ' + fmt(c.distNm, 1) + ' NM from ' + wps[0].name + ', ' + fmt(c.toGoNm, 1) + ' NM to go\nTime ' + C.fmtDuration(c.cumMin) + ' · ETA ' + c.eta + ' · ' + kA(c.alt) + ' ft\nFuel remaining ' + fuq(c.fuelRem, 0), folder: 'Critical points', stroke: CPC[c.id], cls: 'cpm', cp: c.id, sub: kA(c.alt) + ' ft · ' + fmt(c.distNm, 1) + ' NM', noFit: true,
+      tip: '<b>' + c.id + '</b> · ' + c.note + '<br>' + kA(c.alt) + ' ft · ' + fmt(c.distNm, 1) + ' NM from ' + wps[0].name + ' (' + fmt(c.toGoNm, 1) + ' to go)<br>' + C.fmtDuration(c.cumMin) + ' · ETA ' + c.eta + ' · fuel ' + fuq(c.fuelRem, 0) })));
     {
-      if (short > 0) msgs.push(MSG('e', 'Fuel required ' + fmt(need, 0) + ' kg (trip + ' + (hasB ? 'BINGO' : 'reserve') + ') exceeds fuel on board ' + fmt(v.fob, 0) + ' kg — short by ' + fmt(short, 0) + ' kg.'));
-      else msgs.push(MSG('i', 'Fuel margin ' + fmt(-short, 0) + ' kg above trip + ' + (hasB ? 'BINGO fuel ' + fmt(v.bingo, 0) + ' kg' : v.reserve + ' min reserve') + '.'));
+      if (short > 0) msgs.push(MSG('e', 'Fuel required ' + fuq(need, 0) + ' (trip + ' + (hasB ? 'BINGO' : 'reserve') + ') exceeds fuel on board ' + fuq(v.fob, 0) + ' — short by ' + fuq(short, 0) + '.'));
+      else msgs.push(MSG('i', 'Fuel margin ' + fuq(-short, 0) + ' above trip + ' + (hasB ? 'BINGO fuel ' + fuq(v.bingo, 0) : v.reserve + ' min reserve') + '.'));
     }
     plan.msgs.forEach(m => msgs.push(MSG(m.t, m.x)));
     if (I && I.multi) msgs.push(MSG('i', 'Profile follows the altitudes typed at the waypoints (' + wps.filter((w, i) => i > 0 && i < wps.length - 1 && w.alt != null).map(w => w.name + ' ' + kA(w.alt) + ' ft').join(' · ') + '): highest ' + kA(I.peak) + ' ft · climbs ' + C.fmtDuration(I.tClimb) + ' (' + fmt(I.dClimb, 1) + ' NM) · descents ' + (I.method === '3:1' ? '3 : 1' : 'at ' + kA(I.rod) + ' ft/min') + ' ' + C.fmtDuration(I.tDesc) + ' (' + fmt(I.dDesc, 1) + ' NM) · endurance above ' + (hasB ? 'BINGO' : 'reserve') + ': ' + (I.endur != null ? C.fmtDuration(I.endur) : '—') + '. The cruise altitude field is not used.'));
@@ -22841,36 +22888,37 @@ MODS.nav = (function () {
     const segRows = segs ? segs.map((sg, i) => {
       const n = segs.filter(x => x.li === sg.li).length, k = segs.filter(x => x.li === sg.li && x.s0 <= sg.s0).length, L = legs[sg.li];
       return { leg: sg.leg + (n > 1 ? String.fromCharCode(96 + k) : ''), from: sg.from, to: sg.to, ph: PH[sg.phase], tc: deg3(sg.tc), wca: (sg.wca >= 0 ? 'R ' : 'L ') + fmt(Math.abs(sg.wca), 1) + '°', th: deg3(sg.th), mh: deg3(sg.mh), gs: fmt(sg.gs, 0), dist: fmt(sg.distNm, 1),
-        ete: C.fmtDuration(sg.eteMin), cum: C.fmtDuration(sg.cumMin), eta: sg.eta, fuel: fmt(sg.fuel, 1), rem: Number.isFinite(sg.fuelRem) ? fmt(sg.fuelRem, 0) : '—', msa: L.msa ? L.msa.toLocaleString('en-US') : '—', _leg: sg.li,
+        ete: C.fmtDuration(sg.eteMin), cum: C.fmtDuration(sg.cumMin), eta: sg.eta, fuel: fuv(sg.fuel, 1), rem: Number.isFinite(sg.fuelRem) ? fuv(sg.fuelRem, 0) : '—', msa: L.msa ? L.msa.toLocaleString('en-US') : '—', _leg: sg.li,
         _c: { wca: 'c-amber', from: cpCls(sg.fromCps), to: cpCls(sg.toCps), rem: Number.isFinite(sg.fuelRem) && sg.fuelRem < floor ? 'c-red' : '', msa: I && (L.planAlt != null ? L.planAlt : I.alt) < L.msa ? 'c-red' : '' } };
     }) : null;
     const rows = segRows || legs.map((l, i) => ({
       leg: l.i, from: l.from, to: l.to, tc: deg3(l.tc), wca: l.ok ? (l.wca >= 0 ? 'R ' : 'L ') + fmt(Math.abs(l.wca), 1) + '°' : '—', th: l.ok ? deg3(l.th) : '—', mh: l.ok ? deg3(l.mh) : '—',
-      gs: l.ok ? fmt(l.gs, 0) : '—', dist: fmt(l.distNm, 1), ete: l.ok ? C.fmtDuration(cumEte(i)) : '—', eta: l.ok ? l.eta : '—', fuel: l.ok ? fmt(l.fuel, 1) : '—', _leg: i, _c: l.ok ? { wca: 'c-amber' } : { leg: 'c-red' }
+      gs: l.ok ? fmt(l.gs, 0) : '—', dist: fmt(l.distNm, 1), ete: l.ok ? C.fmtDuration(cumEte(i)) : '—', eta: l.ok ? l.eta : '—', fuel: l.ok ? fuv(l.fuel, 1) : '—', _leg: i, _c: l.ok ? { wca: 'c-amber' } : { leg: 'c-red' }
     }));
     const wt = legs[M.sel] && legs[M.sel].ok ? C.windTriangle(legs[M.sel].tc, v.tas, v.wd, v.ws) : null, ls = legs[M.sel];
     const anim = ls && ls.ok && wt ? { ok: true, tc: ls.tc, tas: v.tas, wd: v.wd, ws: v.ws, rel: wt.rel, wca: wt.wca, th: wt.th, gs: wt.gs, legName: 'Leg ' + ls.i + ' · ' + ls.from + ' → ' + ls.to }
       : { ok: false, tc: ls ? ls.tc : 0, reason: plan.warnings[M.sel] || 'No solution', tas: v.tas, wd: v.wd, ws: v.ws, rel: 0, wca: 0, th: 0, gs: 1, legName: ls ? 'Leg ' + ls.i : '' };
     return {
-      fc: F.fc(feats), name: 'NavLog', description: 'Navigation plan: ' + fmt(T.distNm, 1) + ' NM, ETE ' + C.fmtDuration(T.eteMin) + ', fuel ' + fmt(T.totalFuel, 0) + ' kg incl. reserve. Wind ' + pad3(v.wd) + '/' + v.ws + ' kt.',
+      fc: F.fc(feats), name: 'NavLog', description: 'Navigation plan: ' + fmt(T.distNm, 1) + ' NM, ETE ' + C.fmtDuration(T.eteMin) + ', fuel ' + fuq(T.totalFuel, 0) + ' incl. reserve. Wind ' + pad3(v.wd) + '/' + v.ws + ' kt.',
       kpis: [{ k: 'Distance', v: fmt(T.distNm, 1), u: 'NM', cls: 'hi' }, { k: 'Time en route', v: C.fmtDuration(T.eteMin) }, { k: 'ETA', v: T.eta }, { k: 'Avg ground speed', v: fmt(T.avgGs, 0), u: 'kt' },
-        { k: 'Trip fuel', v: fmt(T.tripFuel, 1), u: 'kg' }, { k: 'Reserve', v: fmt(T.reserveFuel, 1), u: 'kg' }, { k: 'Fuel required', v: fmt(T.totalFuel, 1), u: 'kg', cls: short > 0 ? 'bad' : 'good' }],
+        { k: 'Trip fuel', v: fuv(T.tripFuel, 1), u: fuL() }, { k: 'Reserve', v: fuv(T.reserveFuel, 1), u: fuL() }, { k: 'Fuel required', v: fuv(T.totalFuel, 1), u: fuL(), cls: short > 0 ? 'bad' : 'good' }],
       msgs,
       tables: [{ title: 'NavLog — click a leg to animate', sel: Math.max(0, rows.findIndex(r => r._leg === M.sel)), click: i => { M.sel = rows[i]._leg; App.recalc('nav'); },
-        cols: segRows ? [{ h: 'LEG', k: 'leg' }, { h: 'FROM', k: 'from' }, { h: 'TO', k: 'to' }, { h: 'PH', k: 'ph' }, { h: 'TC', k: 'tc' }, { h: 'WCA', k: 'wca' }, { h: 'TH', k: 'th' }, { h: 'MH', k: 'mh' }, { h: 'GS kt', k: 'gs' }, { h: 'DIST NM', k: 'dist' }, { h: 'ETE', k: 'ete' }, { h: 'CUM TIME', k: 'cum' }, { h: 'ETA', k: 'eta' }, { h: 'FUEL kg', k: 'fuel' }, { h: 'REM kg', k: 'rem' }, { h: 'SAFE ALT ft', k: 'msa' }]
-          : [{ h: 'LEG', k: 'leg' }, { h: 'FROM', k: 'from' }, { h: 'TO', k: 'to' }, { h: 'TC', k: 'tc' }, { h: 'WCA', k: 'wca' }, { h: 'TH', k: 'th' }, { h: 'MH', k: 'mh' }, { h: 'GS kt', k: 'gs' }, { h: 'DIST NM', k: 'dist' }, { h: 'ETE', k: 'ete' }, { h: 'ETA', k: 'eta' }, { h: 'FUEL kg', k: 'fuel' }],
-        rows, foot: { leg: 'Σ', dist: fmt(T.distNm, 1), ete: C.fmtDuration(T.eteMin), cum: segRows ? C.fmtDuration(T.eteMin) : null, eta: T.eta, fuel: fmt(T.tripFuel, 1), gs: fmt(T.avgGs, 0) } }]
+        cols: segRows ? [{ h: 'LEG', k: 'leg' }, { h: 'FROM', k: 'from' }, { h: 'TO', k: 'to' }, { h: 'PH', k: 'ph' }, { h: 'TC', k: 'tc' }, { h: 'WCA', k: 'wca' }, { h: 'TH', k: 'th' }, { h: 'MH', k: 'mh' }, { h: 'GS kt', k: 'gs' }, { h: 'DIST NM', k: 'dist' }, { h: 'ETE', k: 'ete' }, { h: 'CUM TIME', k: 'cum' }, { h: 'ETA', k: 'eta' }, { h: 'FUEL ' + fuL(), k: 'fuel' }, { h: 'REM ' + fuL(), k: 'rem' }, { h: 'SAFE ALT ft', k: 'msa' }]
+          : [{ h: 'LEG', k: 'leg' }, { h: 'FROM', k: 'from' }, { h: 'TO', k: 'to' }, { h: 'TC', k: 'tc' }, { h: 'WCA', k: 'wca' }, { h: 'TH', k: 'th' }, { h: 'MH', k: 'mh' }, { h: 'GS kt', k: 'gs' }, { h: 'DIST NM', k: 'dist' }, { h: 'ETE', k: 'ete' }, { h: 'ETA', k: 'eta' }, { h: 'FUEL ' + fuL(), k: 'fuel' }],
+        rows, foot: { leg: 'Σ', dist: fmt(T.distNm, 1), ete: C.fmtDuration(T.eteMin), cum: segRows ? C.fmtDuration(T.eteMin) : null, eta: T.eta, fuel: fuv(T.tripFuel, 1), gs: fmt(T.avgGs, 0) } }]
         .concat(cps.length ? [{ title: 'Critical points — click to centre the map', click: i => map.panTo([cps[i].lat, cps[i].lon]),
-          cols: [{ h: 'POINT', k: 'id' }, { h: 'LEG', k: 'leg' }, { h: 'DIST NM', k: 'd' }, { h: 'TO GO NM', k: 'g' }, { h: 'TIME', k: 't' }, { h: 'ETA', k: 'eta' }, { h: 'ALT ft', k: 'alt' }, { h: 'REM kg', k: 'rem' }, { h: 'LAT / LON', k: 'pos', cls: 'l' }, { h: 'MEANING', k: 'note', cls: 'l' }],
-          rows: cps.map(c => ({ id: c.id, leg: c.leg, d: fmt(c.distNm, 1), g: fmt(c.toGoNm, 1), t: C.fmtDuration(c.cumMin), eta: c.eta, alt: kA(c.alt), rem: fmt(c.fuelRem, 0), pos: c.lat.toFixed(4) + ', ' + c.lon.toFixed(4), note: c.note, _c: { id: 'c-' + c.id.toLowerCase() } })) }] : []),
+          cols: [{ h: 'POINT', k: 'id' }, { h: 'LEG', k: 'leg' }, { h: 'DIST NM', k: 'd' }, { h: 'TO GO NM', k: 'g' }, { h: 'TIME', k: 't' }, { h: 'ETA', k: 'eta' }, { h: 'ALT ft', k: 'alt' }, { h: 'REM ' + fuL(), k: 'rem' }, { h: 'LAT / LON', k: 'pos', cls: 'l' }, { h: 'MEANING', k: 'note', cls: 'l' }],
+          rows: cps.map(c => ({ id: c.id, leg: c.leg, d: fmt(c.distNm, 1), g: fmt(c.toGoNm, 1), t: C.fmtDuration(c.cumMin), eta: c.eta, alt: kA(c.alt), rem: fuv(c.fuelRem, 0), pos: c.lat.toFixed(4) + ', ' + c.lon.toFixed(4), note: c.note, _c: { id: 'c-' + c.id.toLowerCase() } })) }] : []),
       extra: h('div', null, TERR.panel({ wps, legs, segs, cruise: v.cruiseAlt, mountain: v.mountain, redraw: () => M.touch(),
         apply: (hi, per) => { M.inputs.terrain.value = hi; M.inputs.terrOvr.value = per.join(', '); ['terrain', 'terrOvr'].forEach(k => M.inputs[k].dispatchEvent(new Event('input'))); toast('Terrain filled in: highest ' + hi.toLocaleString('en-US') + ' ft · by leg ' + per.join(', ')); } }), NAVX.panel({ M, wps, legs, segs, cruise: v.cruiseAlt, mountain: v.mountain, redraw: () => M.touch() })),
       anim: { id: 'nav', params: anim },
       legend: { items: [['#3dd6f5', 'Leg track'], ['#ffb020', 'Selected leg'], ['#4ade80', 'Start', 1], ['#ff5d5d', 'Destination', 1]].concat(cps.filter((c, i) => cps.findIndex(x => x.id === c.id) === i).map(c => [CPC[c.id], { TOC: 'TOC · top of climb', TOD: 'TOD · top of descent', ETP: 'ETP · equal time point', PNR: 'PNR · point of no return' }[c.id], 1])), wind: { dir: v.wd, spd: v.ws } },
-      csv: () => segs ? 'Leg,From,To,Phase,TC,WCA,TH,MH,GS_kt,Dist_NM,ETE_min,Cum_min,ETA,Fuel_kg,Fuel_rem_kg,Safety_alt_ft\n' + segs.map(g => [rows[segs.indexOf(g)].leg, g.from, g.to, g.phase, g.tc.toFixed(1), g.wca.toFixed(1), g.th.toFixed(1), g.mh.toFixed(1), g.gs.toFixed(1), g.distNm.toFixed(2), g.eteMin.toFixed(2), g.cumMin.toFixed(2), g.eta, g.fuel.toFixed(1), Number.isFinite(g.fuelRem) ? g.fuelRem.toFixed(1) : '', legs[g.li].msa || ''].map(x => /[",\n]/.test(String(x)) ? '"' + String(x).replace(/"/g, '""') + '"' : x).join(',')).join('\n')
-        : 'Leg,From,To,TC,WCA,TH,MH,GS_kt,Dist_NM,ETE_min,ETA,Fuel_kg\n' + legs.map(l => [l.i, l.from, l.to, l.tc.toFixed(1), l.ok ? l.wca.toFixed(1) : '', l.ok ? l.th.toFixed(1) : '', l.ok ? l.mh.toFixed(1) : '', l.ok ? l.gs.toFixed(1) : '', l.distNm.toFixed(2), l.ok ? l.eteMin.toFixed(2) : '', l.ok ? l.eta : '', l.ok ? l.fuel.toFixed(1) : ''].map(x => /[",\n]/.test(String(x)) ? '"' + String(x).replace(/"/g, '""') + '"' : x).join(',')).join('\n')
+      csv: () => segs ? 'Leg,From,To,Phase,TC,WCA,TH,MH,GS_kt,Dist_NM,ETE_min,Cum_min,ETA,Fuel_' + fuT() + ',Fuel_rem_' + fuT() + ',Safety_alt_ft\n' + segs.map(g => [rows[segs.indexOf(g)].leg, g.from, g.to, g.phase, g.tc.toFixed(1), g.wca.toFixed(1), g.th.toFixed(1), g.mh.toFixed(1), g.gs.toFixed(1), g.distNm.toFixed(2), g.eteMin.toFixed(2), g.cumMin.toFixed(2), g.eta, fuN(g.fuel).toFixed(1), Number.isFinite(g.fuelRem) ? fuN(g.fuelRem).toFixed(1) : '', legs[g.li].msa || ''].map(x => /[",\n]/.test(String(x)) ? '"' + String(x).replace(/"/g, '""') + '"' : x).join(',')).join('\n')
+        : 'Leg,From,To,TC,WCA,TH,MH,GS_kt,Dist_NM,ETE_min,ETA,Fuel_' + fuT() + '\n' + legs.map(l => [l.i, l.from, l.to, l.tc.toFixed(1), l.ok ? l.wca.toFixed(1) : '', l.ok ? l.th.toFixed(1) : '', l.ok ? l.mh.toFixed(1) : '', l.ok ? l.gs.toFixed(1) : '', l.distNm.toFixed(2), l.ok ? l.eteMin.toFixed(2) : '', l.ok ? l.eta : '', l.ok ? fuN(l.fuel).toFixed(1) : ''].map(x => /[",\n]/.test(String(x)) ? '"' + String(x).replace(/"/g, '""') + '"' : x).join(',')).join('\n')
     };
   };
+  fuelUnitize(M, 'Aircraft & fuel', ['fob', 'bingo'], ['ff', 'climbFf', 'descFf']);
   return M;
 }());
 
@@ -23911,7 +23959,7 @@ MODS.banner = (function () {
       if (!wt.ok) { okAll = false; msgs.push(MSG('e', 'Leg ' + (i + 1) + ': ' + wt.reason)); Object.assign(row, { th: '—', gs: '—', ete: '—', fuel: '—' }); }
       else {
         const ete = (dNm / wt.gs) * 60, fuel = (ete / 60) * tow.ffTow; totNm += dNm; totMin += ete; totFuel += fuel;
-        Object.assign(row, { th: deg3(wt.th), gs: fmt(wt.gs, 0), ete: C.fmtDuration(ete), fuel: fmt(fuel, 1) });
+        Object.assign(row, { th: deg3(wt.th), gs: fmt(wt.gs, 0), ete: C.fmtDuration(ete), fuel: fuv(fuel, 1) });
       }
       row.turn = turn ? fmt(turn.d * C.R2D, 0) + '° ' + (turn.left ? 'L' : 'R') : '—';
       row.chk = fl.legBad[i] ? 'LEG TOO SHORT' : 'ok'; row._c = { chk: fl.legBad[i] ? 'c-red' : 'c-green' };
@@ -23949,21 +23997,22 @@ MODS.banner = (function () {
     msgs.push(MSG('i', 'Before each flight: weight & balance from Flight Manual Appendix A (SOP 4.2.1 b). Release only in the open area beside the runway; if the banner will not release, the airborne crew member cuts the rope with the knife (SOP 4.4).'));
     msgs.push(MSG('i', 'Minimum turn radius ' + Math.round(tow.rMin) + ' m — set by the ' + (tow.governs === 'banner' ? 'banner (cable ' + v.cable + ' m, ratio ≥ ' + v.ratio + ' %)' : v.bank + '° bank limit') + '; bank needed ' + fmt(tow.bankEff, 1) + '°.'));
     const short = totFuel - v.fob;
-    if (okAll) msgs.push(short > 0 ? MSG('e', 'Tow fuel ' + fmt(totFuel, 0) + ' kg exceeds fuel on board ' + fmt(v.fob, 0) + ' kg.') : MSG('i', 'Fuel on board covers the route with ' + fmt(-short, 0) + ' kg to spare (no reserve applied).'));
+    if (okAll) msgs.push(short > 0 ? MSG('e', 'Tow fuel ' + fuq(totFuel, 0) + ' exceeds fuel on board ' + fuq(v.fob, 0) + '.') : MSG('i', 'Fuel on board covers the route with ' + fuq(-short, 0) + ' to spare (no reserve applied).'));
     const anim = relOk ? { ok: true, rMinM: tow.rMin, rLabel: Math.round(tow.rMin) + ' m', cableM: v.cable, ratioMin: v.ratio / 100, dir: v.tdir, leadM: rel.lead, offsetM: rel.offset, heightM: C.ft2m(v.relH), fallSec: rel.fallSec, sinkMps: v.sink, tau: v.tau, tasKt: tow.vTow,
       gsAlongMps: C.kt2ms(tow.wt.gs), windAlongMps: -C.kt2ms(v.ws) * Math.cos((v.wd - tcLast) * C.D2R), cosWca: Math.cos((th - tcLast) * C.D2R), windTxt: 'wind ' + pad3(v.wd) + '°/' + v.ws + ' kt', bankTxt: fmt(tow.bankEff, 1) + '°' }
       : Object.assign({}, blank, { reason: tow.wt.reason || 'No solution on the drop leg' });
     return {
       fc: F.fc(feats), name: 'Towing mission', description: 'Banner towing: tow TAS ' + fmt(tow.vTow, 0) + ' kt, minimum turn radius ' + Math.round(tow.rMin) + ' m, cable ' + v.cable + ' m.',
-      kpis: [{ k: 'Tow TAS', v: fmt(tow.vTow, 0), u: 'kt', cls: 'hi' }, { k: 'Tow fuel flow', v: fmt(tow.ffTow, 1), u: 'kg/h' }, { k: 'Fuel per NM', v: fmt(tow.fuelPerNm, 2), u: 'kg' }, { k: 'Min turn radius', v: Math.round(tow.rMin), u: 'm' },
+      kpis: [{ k: 'Tow TAS', v: fmt(tow.vTow, 0), u: 'kt', cls: 'hi' }, { k: 'Tow fuel flow', v: fuv(tow.ffTow, 1), u: fuL() + '/h' }, { k: 'Fuel per NM', v: fuv(tow.fuelPerNm, 2), u: fuL() }, { k: 'Min turn radius', v: Math.round(tow.rMin), u: 'm' },
         { k: 'Limiting factor', v: tow.governs === 'banner' ? 'Banner' : 'Bank' }, { k: 'Turn rate', v: fmt(tow.turnRatePerSec, 2), u: '°/s' }, { k: 'Route (flown)', v: fmt(totNm, 1), u: 'NM' }, { k: 'Time en route', v: C.fmtDuration(totMin) },
-        { k: 'Route fuel', v: fmt(totFuel, 1), u: 'kg', cls: short > 0 ? 'bad' : 'good' }, { k: 'Release lead', v: rel ? Math.round(rel.lead) : '—', u: 'm' }, { k: 'Lateral offset', v: rel ? Math.round(Math.abs(rel.offset)) + (rel.offset >= 0 ? ' L' : ' R') : '—', u: 'm' }, { k: 'Banner fall time', v: rel ? fmt(rel.fallSec, 1) : '—', u: 's' }],
-      msgs, tables: [{ title: 'Tow legs', cols: [{ h: 'LEG', k: 'leg' }, { h: 'FROM', k: 'from' }, { h: 'TO', k: 'to' }, { h: 'TC', k: 'tc' }, { h: 'TH', k: 'th' }, { h: 'GS kt', k: 'gs' }, { h: 'DIST NM', k: 'dist' }, { h: 'ETE', k: 'ete' }, { h: 'FUEL kg', k: 'fuel' }, { h: 'TURN AT END', k: 'turn' }, { h: 'CHECK', k: 'chk' }], rows,
-        foot: { leg: 'Σ', dist: fmt(totNm, 2), ete: C.fmtDuration(totMin), fuel: fmt(totFuel, 1) } }],
+        { k: 'Route fuel', v: fuv(totFuel, 1), u: fuL(), cls: short > 0 ? 'bad' : 'good' }, { k: 'Release lead', v: rel ? Math.round(rel.lead) : '—', u: 'm' }, { k: 'Lateral offset', v: rel ? Math.round(Math.abs(rel.offset)) + (rel.offset >= 0 ? ' L' : ' R') : '—', u: 'm' }, { k: 'Banner fall time', v: rel ? fmt(rel.fallSec, 1) : '—', u: 's' }],
+      msgs, tables: [{ title: 'Tow legs', cols: [{ h: 'LEG', k: 'leg' }, { h: 'FROM', k: 'from' }, { h: 'TO', k: 'to' }, { h: 'TC', k: 'tc' }, { h: 'TH', k: 'th' }, { h: 'GS kt', k: 'gs' }, { h: 'DIST NM', k: 'dist' }, { h: 'ETE', k: 'ete' }, { h: 'FUEL ' + fuL(), k: 'fuel' }, { h: 'TURN AT END', k: 'turn' }, { h: 'CHECK', k: 'chk' }], rows,
+        foot: { leg: 'Σ', dist: fmt(totNm, 2), ete: C.fmtDuration(totMin), fuel: fuv(totFuel, 1) } }],
       anim: { id: 'banner', params: anim },
       legend: { items: [['#3dd6f5', 'Tow route'], ['#ffb020', 'Corrected run-in'], ['#4ade80', 'Banner path'], ['#ff5d5d', 'Drop zone']], wind: { dir: v.wd, spd: v.ws } }
     };
   };
+  fuelUnitize(M, 'Aircraft (clean) & tow limits', ['fob'], ['ffClean']);
   return M;
 }());
 
@@ -24217,6 +24266,7 @@ MODS.rain = (function () {
     };
   }
   M.compute = v => (v.mode === 'f' ? flare(v) : v.mode === 'l' ? landing(v) : powder(v));
+  fuelUnitize(M, 'Weight & balance', ['fuelW'], ['fuelFlow']);
   return M;
 }());
 
@@ -32251,6 +32301,7 @@ const BRIEF = (function () {
       const v = (Store.data.v && Store.data.v.nav) || {}, num = k => parseFloat(v[k]);
       const cp = L.tables.find(t => /^Critical/.test(t.title || ''));
       X.nav = { v, num, rows: L.tables[0].rows, foot: L.tables[0].foot || {}, cps: cp ? cp.rows : [], kpis: L.kpis || [], wps: N.editor.pts.slice(), msgs: (L.msgs || []).map(m => m.x || m.t || '').filter(Boolean) };
+      X.nav.fu = FUEL_LBL[v.fuU] || 'kg';
       X.nav.kpi = k => { const q = X.nav.kpis.find(z => z.k === k); return q ? q.v + (q.u ? ' ' + q.u : '') : ''; };
     }
     X.wb = null; X.perf = null; X.fuel = null; X.crew = [];
@@ -32329,7 +32380,7 @@ const BRIEF = (function () {
     [/CREWPILOTCOPILOT$/, 'crew', X => X.crew.length ? X.crew.map(c => (['PILOT (ซ้าย)', 'CO-PILOT (ขวา)', 'ลูกเรือ (ห้องโดยสาร)', 'ผู้โดยสาร 1', 'ผู้โดยสาร 2'][c.seat]) + ': ' + (c.cs || '—') + (fin(c.kg) ? ' · ' + n0(c.kg, 0) + ' kg' : '')) : null],
     [/STEPENGINESTARTTAXITAKEOFFTIME$/, 'nav', X => X.nav && X.nav.v.etd ? ['ETD (เวลาเครื่องขึ้นตามแผน Navigation) ' + X.nav.v.etd] : null],
     [/LANDINGTIMELOGTIME$/, 'nav', X => X.nav ? ['ETA ' + (X.nav.foot.eta || X.nav.kpi('ETA')) + ' · เวลาบินรวม ' + X.nav.kpi('Time en route') + ' (ตามเส้นทาง Navigation)'] : null],
-    [/FUELLOADFUELREQUIREMENT$/, 'nav', X => { const o = []; if (X.nav) { o.push('Fuel on board ' + n0(X.nav.num('fob'), 0) + ' kg · ต้องใช้ ' + X.nav.kpi('Fuel required') + ' (trip ' + X.nav.kpi('Trip fuel') + ' + reserve ' + X.nav.kpi('Reserve') + ')'); } if (X.wb) o.push('W&B: น้ำมันขึ้นบิน ' + n0(kgOf(X.wb.cs.fuelTo), 0) + ' kg (' + n0(X.wb.cs.fuelTo, 0) + ' lb) · ลงสนาม ' + n0(kgOf(X.wb.cs.fuelLdg), 0) + ' kg'); return o.length ? o : null; }],
+    [/FUELLOADFUELREQUIREMENT$/, 'nav', X => { const o = []; if (X.nav) { o.push('Fuel on board ' + n0(X.nav.num('fob'), 0) + ' ' + X.nav.fu + ' · ต้องใช้ ' + X.nav.kpi('Fuel required') + ' (trip ' + X.nav.kpi('Trip fuel') + ' + reserve ' + X.nav.kpi('Reserve') + ')'); } if (X.wb) o.push('W&B: น้ำมันขึ้นบิน ' + n0(kgOf(X.wb.cs.fuelTo), 0) + ' kg (' + n0(X.wb.cs.fuelTo, 0) + ' lb) · ลงสนาม ' + n0(kgOf(X.wb.cs.fuelLdg), 0) + ' kg'); return o.length ? o : null; }],
     [/JOKERBINGO(FUEL)?$/, 'fuel', X => { const o = []; if (X.fuel) { const P = X.fuel.P; o.push((P.tasks && P.tasks.length > 1 ? P.tasks.map((q, i) => 'JOKER ' + (i + 1) + ' ' + n0(q.joker, 0)).join(' · ') : 'JOKER ' + n0(P.joker, 0)) + ' · BINGO ' + n0(P.bingo, 0) + ' (หน่วยตามแท็บ W&B · Fuel plan; JOKER = น้ำมันที่ต้องเหลือเมื่อจบแต่ละ event ตามแผน; ต้องใช้ ' + n0(P.required, 0) + ', ' + (P.ok ? 'พอ' : 'ไม่พอ') + ')'); } else if (X.nav) o.push('BINGO ตามแท็บ Navigation: ' + (X.nav.num('bingo') > 0 ? n0(X.nav.num('bingo'), 0) + ' kg' : 'ไม่ได้ตั้ง — ใช้ reserve ' + X.nav.num('reserve') + ' นาที')); return o.length ? o : null; }],
     [/TOTALWEIGHT$/, 'wb', X => X.wb ? [wbRow('Zero fuel', X.wb.cs.zfw), wbRow('Ramp', X.wb.cs.ramp), wbRow('Take-off', X.wb.cs.to), wbRow('Landing', X.wb.cs.ldg)].map(s => s.replace(/ · arm.*$/, '')) : null],
     [/(^|>)MAC$/, 'wb', X => X.wb ? ['%MAC ขึ้นบิน ' + (fin(X.wb.cs.to.pct) ? X.wb.cs.to.pct.toFixed(1) : '—') + ' · ลงสนาม ' + (fin(X.wb.cs.ldg.pct) ? X.wb.cs.ldg.pct.toFixed(1) : '—') + ' (arm ' + (fin(X.wb.cs.to.arm) ? X.wb.cs.to.arm.toFixed(2) : '—') + ' in)'] : null],
@@ -32347,9 +32398,9 @@ const BRIEF = (function () {
     [/ALTITUDESELECTION$|CRUISE>ALTITUDE$/, 'nav', X => X.nav ? ['ความสูงเดินทาง ' + n0(X.nav.num('cruiseAlt'), 0) + ' ft MSL' + (X.nav.num('cruiseAlt') > 0 ? '' : ' (ไม่ได้ตั้งโปรไฟล์)')] : null],
     [/CHECKPOINTSROUTEETE$/, 'nav', X => X.nav ? X.nav.rows.map(navLeg).concat([X.nav.foot ? 'รวม ' + X.nav.foot.dist + ' NM · ETE ' + X.nav.foot.ete + ' · ETA ' + X.nav.foot.eta + ' · fuel ' + X.nav.foot.fuel + ' kg' : '']) : null],
     [/POINTOFNORETURNCRITICALPOINT$/, 'nav', X => X.nav && X.nav.cps.length ? X.nav.cps.map(c => c.id + ' · ' + c.note + ' · ' + c.pos + ' · ' + c.alt + ' ft · ' + c.d + ' NM จากจุดออก · เวลา ' + c.t + ' · ETA ' + c.eta + ' · เหลือ ' + c.rem + ' kg') : null],
-    [/CRUISE>AIRSPEEDIASTASGS$/, 'nav', X => X.nav ? ['TAS ' + n0(X.nav.num('tas'), 0) + ' kt · GS เฉลี่ย ' + (X.nav.foot.gs || X.nav.kpi('Avg ground speed')) + ' kt · fuel flow ' + n0(X.nav.num('ff'), 0) + ' kg/h (IAS: ดูกราฟ T.O. ในแท็บ W&B)'] : null],
+    [/CRUISE>AIRSPEEDIASTASGS$/, 'nav', X => X.nav ? ['TAS ' + n0(X.nav.num('tas'), 0) + ' kt · GS เฉลี่ย ' + (X.nav.foot.gs || X.nav.kpi('Avg ground speed')) + ' kt · fuel flow ' + n0(X.nav.num('ff'), 0) + ' ' + X.nav.fu + '/h (IAS: ดูกราฟ T.O. ในแท็บ W&B)'] : null],
     [/GROUNDSPEEDCHECK$/, 'nav', X => X.nav ? X.nav.rows.map(r => 'Leg ' + r.leg + ': GS ' + r.gs + ' kt · ETE ' + r.ete) : null],
-    [/MISSIONPROFILE>FUELREQUIREMENTS?$|THENUMBEROFTARGETS>FUELREQUIREMENT$/, 'nav', X => X.nav ? ['Trip ' + X.nav.kpi('Trip fuel') + ' + reserve ' + X.nav.kpi('Reserve') + ' = ต้องใช้ ' + X.nav.kpi('Fuel required') + ' · บรรทุก ' + n0(X.nav.num('fob'), 0) + ' kg'] : null],
+    [/MISSIONPROFILE>FUELREQUIREMENTS?$|THENUMBEROFTARGETS>FUELREQUIREMENT$/, 'nav', X => X.nav ? ['Trip ' + X.nav.kpi('Trip fuel') + ' + reserve ' + X.nav.kpi('Reserve') + ' = ต้องใช้ ' + X.nav.kpi('Fuel required') + ' · บรรทุก ' + n0(X.nav.num('fob'), 0) + ' ' + X.nav.fu] : null],
     [/RECOVERY>(ROUTEREPORTINGPOINT.*|TYPEOFAPPROACH.*)$|^RECOVERY$/, 'nav', X => { if (!X.nav) return null; const w = X.nav.wps, o = ['ปลายทาง ' + w[w.length - 1].name + ' ' + ll(w[w.length - 1].lat, w[w.length - 1].lon) + (X.nav.num('dstElev') ? ' · สูง ' + n0(X.nav.num('dstElev'), 0) + ' ft' : '')]; X.nav.cps.filter(c => /TOD/.test(c.id)).forEach(c => o.push('TOD ' + c.pos + ' · ' + c.alt + ' ft · ' + c.g + ' NM ก่อนถึง')); return o; }],
     ...TACT_KEYS.map(k => [new RegExp('^' + k + '$'), 'mod', (X, M) => { const t = tactMap(M); return t && t[k] || null; }]),
     [/TIMEOVERTARGET.*(RANGETIME)?$|OPERATINGTIME>TIMEOVERTARGETS$/, 'mod', (X, M) => { const t = tactMap(M); if (t && t['OPERATINGTIME>TIMEOVERTARGETS']) return t['OPERATINGTIME>TIMEOVERTARGETS']; const k = M && M.last && M.last.kpis ? M.last.kpis.filter(q => /TOT|time over|time on|orbit time|duration/i.test(q.k)) : []; return k.length ? k.map(q => q.k + ': ' + q.v + (q.u ? ' ' + q.u : '')) : null; }]
