@@ -23400,6 +23400,11 @@ MODS.photo = (function () {
     M.mtg.set([{ name: 'Target start', lat: tg[0], lon: tg[1] }], true);
     { const a = C.destination(C.destination(tg, 180, 4000), 270, 3500); M.mav.set([{ name: 'Aircraft start', lat: a[0], lon: a[1] }], true); }
     M.dat.set([{ name: 'Datum', lat: 11.70, lon: 99.74 }], true);
+    /* the printed example of the Phase Manual p.306 for the click-on-the-map source: 4 lines 1 km apart + IP (drag the pins to change) */
+    try {
+      const pr = parseLines('760910 760810\n750810 750910\n740910 740810\n730810 730910', '47PNN'), pts = []; pr.lines.forEach(l => pts.push({ lat: l.start[0], lon: l.start[1] }, { lat: l.end[0], lon: l.end[1] }));
+      M.lpt.set(pts, true); const ip = MGRS.parse('760965', '47PNN'); M.aip.set([{ lat: ip.lat, lon: ip.lon }], true);
+    } catch (e) { /* no example points */ }
   };
   const isO = r => r.mode === 'o', isMan = r => r.hdgMode === 'man', isArea = r => r.src === 'area';
   const AP = r => r.mt === 'ap', FL = r => r.mt === 'flir', MV = r => r.mt === 'mov', SR = r => r.mt === 'srch', RC = r => r.mt !== 'ap';
