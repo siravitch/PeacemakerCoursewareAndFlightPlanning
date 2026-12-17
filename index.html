@@ -803,6 +803,8 @@ html[data-hud="off"] #side,html[data-hud="off"] #rcol,html[data-hud="off"] #shee
 .geo .stat{font-family:var(--mono);font-size:12px;color:var(--cyan);background:#0a121a;border:1px solid var(--line);border-radius:8px;padding:7px 9px;line-height:1.5}
 .geo .stat.empty{color:var(--amber)}
 .rp-wrap{margin-top:7px}
+.rp-ends{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;margin:2px 0 9px}
+.rp-ends .rp-end{text-transform:uppercase}
 .rp-in{width:100%;box-sizing:border-box;height:32px;border:1px solid var(--line2);background:#0a121a;color:var(--ink);padding:0 10px;font:600 12px/1 var(--mono);border-radius:8px;outline:none}
 .rp-in:focus{border-color:var(--cyan)}
 .rp-in::placeholder{color:var(--mute);font-weight:400}
@@ -22054,7 +22056,8 @@ class PointsEditor {
   coords() { return this.pts.map(p => [p.lat, p.lon]); }
   change() { this.updateStat(); this.o.onChange && this.o.onChange(); }
   set(pts, silent) {
-    this.pts = pts.map((p, i) => { const q = { name: p.name || this.o.defName(i, pts.length), lat: +p.lat, lon: +p.lon }; if (this.o.alt && p.alt != null && p.alt !== '' && Number.isFinite(+p.alt)) q.alt = +p.alt; return q; });
+    this.pts = pts.map((p, i) => { const q = { name: p.name || this.o.defName(i, pts.length), lat: +p.lat, lon: +p.lon }; if (this.o.ends && (p.end === 'O' || p.end === 'D')) q.end = p.end; if (this.o.alt && p.alt != null && p.alt !== '' && Number.isFinite(+p.alt)) q.alt = +p.alt; return q; });
+    if (this.o.ends) this.pts.forEach((q, i) => { if ((q.end === 'O' && i !== 0) || (q.end === 'D' && i !== this.pts.length - 1)) delete q.end; });
     this.build(); this.pins(); this.updateStat();
     if (!silent) this.o.onChange && this.o.onChange();
   }
@@ -22070,6 +22073,7 @@ class PointsEditor {
     this.inputs = [];
     if (o.title) root.append(h('div', { class: 'ed-t' }, o.title));
     if (!this.single) {
+      const eb = this.endsBox(); if (eb) root.append(eb);
       const tb = h('table', { class: 'wpt' }, h('thead', null, h('tr', null, h('th'), o.names ? h('th', null, 'NAME') : null, h('th', null, 'LAT °N'), h('th', null, 'LON °E'), o.alt ? h('th', { title: 'Planned altitude over the waypoint, ft MSL (optional, in between points). Empty = no altitude set here.' }, 'ALT ft') : null, h('th'))));
       const body = h('tbody');
       this.pts.forEach((p, i) => body.append(this.row(p, i)));
@@ -22086,7 +22090,7 @@ class PointsEditor {
       this.btnDraw = o.noDraw ? null : h('button', { class: 'btn sm', type: 'button', onclick: () => startDraw(this.btnDraw, 'polyline', lyr => this.fromLatLngs(lyr.getLatLngs())) }, '✎ Draw line');
       if (this.btnDraw) b.append(this.btnDraw);
       b.append(
-        h('button', { class: 'btn sm ghost', type: 'button', onclick: () => { this.pts.reverse(); this.pts.forEach((p, i) => { if (/^(WP|TP|PT|Target |TGT)\d+$/.test(p.name)) p.name = this.o.defName(i, this.pts.length); }); this.set(this.pts); } }, '⇄ Reverse'),
+        h('button', { class: 'btn sm ghost', type: 'button', onclick: () => { this.pts.reverse(); this.pts.forEach(p => { if (p.end) p.end = p.end === 'O' ? 'D' : 'O'; }); this.pts.forEach((p, i) => { if (/^(WP|TP|PT|Target |TGT)\d+$/.test(p.name)) p.name = this.o.defName(i, this.pts.length); }); this.set(this.pts); } }, '⇄ Reverse'),
         h('button', { class: 'btn sm ghost', type: 'button', onclick: () => { Mode.clear(); this.set([]); } }, 'Clear'));
       root.append(b, this.stat);
       root.append(this.rpBox());
@@ -22101,9 +22105,9 @@ class PointsEditor {
     const room = () => ed.pts.length < (ed.o.max || 99) || (toast('เส้นทางเต็มแล้ว (สูงสุด ' + (ed.o.max || 99) + ' จุด)', 'err'), false);
     const add = it => {
       if (!it || !room()) return;
-      const name = String(it.name).slice(0, 24); ed.pts.push({ name, lat: +it.lat, lon: +it.lon }); ed.set(ed.pts);
+      const name = String(it.name).slice(0, 24); const at = ed.add({ name, lat: +it.lat, lon: +it.lon });
       try { if (typeof map !== 'undefined' && map && !map.getBounds().pad(-0.1).contains([it.lat, it.lon])) map.panTo([it.lat, it.lon]); } catch (e) { /* ignore */ }
-      toast('เพิ่ม ' + name + ' เป็นจุดที่ ' + ed.pts.length + ' ของเส้นทาง');
+      toast('เพิ่ม ' + name + ' เป็นจุดที่ ' + (at + 1) + ' ของเส้นทาง');
       const nb = ed.root.querySelector('.rp-in'); if (nb) nb.focus();
     };
     const draw = () => {
@@ -22175,9 +22179,39 @@ class PointsEditor {
       mk.addTo(this.group); this.markers.push(mk);
     });
   }
+  /* new waypoints go between the origin and the destination: before the point flagged 'D' (else at the end) */
+  add(pt) {
+    if (this.pts.length >= (this.o.max || 99)) return false;
+    const k = this.o.ends ? this.pts.findIndex(q => q.end === 'D') : -1;
+    if (k >= 0) this.pts.splice(k, 0, pt); else this.pts.push(pt);
+    this.set(this.pts); return k >= 0 ? k : this.pts.length - 1;
+  }
+  setEnd(which, id) {                                             // which: 'O' origin | 'D' destination; id: airfield / navaid code ('' = clear)
+    id = String(id || '').trim().toUpperCase(); const i = this.pts.findIndex(q => q.end === which);
+    if (!id) { if (i >= 0) { this.pts.splice(i, 1); this.set(this.pts); } else this.build(); return; }
+    const r = RPT.refPos(id);
+    if (!r) { toast('ยังไม่มีพิกัดของ “' + id + '” — พิมพ์รหัสสนามที่แอพรู้จัก หรือเพิ่มจุดเองบนแผนที่', 'err'); this.build(); return; }
+    const pt = { name: id, lat: +r.lat.toFixed(6), lon: +r.lon.toFixed(6), end: which };
+    if (i >= 0) { const o = this.pts[i]; if (this.o.alt && o.alt != null) pt.alt = o.alt; this.pts[i] = pt; }
+    else if (this.pts.length >= (this.o.max || 99)) { toast('เส้นทางเต็มแล้ว', 'err'); this.build(); return; }
+    else if (which === 'O') this.pts.unshift(pt); else this.pts.push(pt);
+    this.set(this.pts);
+  }
+  endsBox() {
+    if (!this.o.ends) return null;
+    if (!document.getElementById('rp-ap')) { const dl = h('datalist', { id: 'rp-ap' }); RPT.all().filter(e => e.g === 'A').forEach(e => dl.append(h('option', { value: e.ic }, e.note))); document.body.append(dl); }
+    const mk = (which, label, ph) => {
+      const cur = this.pts.find(q => q.end === which);
+      const inp = h('input', { type: 'text', class: 'rp-in rp-end', list: 'rp-ap', placeholder: ph, value: cur ? cur.name : '', 'aria-label': label, autocomplete: 'off', spellcheck: 'false', onchange: ev => this.setEnd(which, ev.target.value) });
+      inp.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter') { ev.preventDefault(); inp.blur(); } });
+      inp.addEventListener('keyup', ev => ev.stopPropagation()); inp.addEventListener('keypress', ev => ev.stopPropagation());
+      return h('div', { class: 'field' }, h('label', null, label), inp);
+    };
+    return h('div', { class: 'rp-ends' }, mk('O', 'Origin (ต้นทาง)', 'เช่น VTBP'), mk('D', 'Destination (ปลายทาง)', 'เช่น VTPH'));
+  }
   addAt(ll) {
     if (this.single) { this.pts = [{ name: this.o.defName(0, 1), lat: ll.lat, lon: ll.lng }]; }
-    else if (this.pts.length < (this.o.max || 99)) this.pts.push({ name: this.o.defName(this.pts.length, this.pts.length + 1), lat: ll.lat, lon: ll.lng });
+    else if (this.pts.length < (this.o.max || 99)) { this.add({ name: this.o.defName(this.pts.length, this.pts.length + 1), lat: ll.lat, lon: ll.lng }); return; }
     else toast('Maximum ' + this.o.max + ' ' + (this.o.noun || 'points'), 'err');
     this.set(this.pts);
   }
@@ -22192,7 +22226,7 @@ class PointsEditor {
     this.set(arr);
   }
   /* rename default names after structure change */
-  data() { return this.pts.map(p => { const q = { name: p.name, lat: +p.lat.toFixed(6), lon: +p.lon.toFixed(6) }; if (this.o.alt && p.alt != null) q.alt = p.alt; return q; }); }
+  data() { return this.pts.map(p => { const q = { name: p.name, lat: +p.lat.toFixed(6), lon: +p.lon.toFixed(6) }; if (this.o.alt && p.alt != null) q.alt = p.alt; if (this.o.ends && p.end) q.end = p.end; return q; }); }
 }
 
 /* ==========================================================================
@@ -22417,8 +22451,8 @@ const stamp = () => { const d = new Date(); return d.getUTCFullYear() + p2(d.get
     const ed = routeEditor(); if (!ed) { toast('โมดูลนี้ไม่มีเส้นทางหลายจุด — เปิดโมดูลที่มีเส้นทาง (เช่น Navigation) ก่อน', 'err'); return; }
     if (ed.pts.length >= (ed.o.max || 99)) { toast('เส้นทางเต็มแล้ว (สูงสุด ' + (ed.o.max || 99) + ' จุด)', 'err'); return; }
     const name = (b.dataset.name || '').trim().slice(0, 24) || ed.o.defName(ed.pts.length, ed.pts.length + 1);
-    ed.pts.push({ name, lat: +b.dataset.lat, lon: +b.dataset.lon }); ed.set(ed.pts); map.closePopup();
-    toast('เพิ่ม ' + name + ' เป็นจุดที่ ' + ed.pts.length + ' ของเส้นทาง');
+    const at = ed.add({ name, lat: +b.dataset.lat, lon: +b.dataset.lon }); map.closePopup();
+    toast('เพิ่ม ' + name + ' เป็นจุดที่ ' + (at + 1) + ' ของเส้นทาง');
   });
   function setAll(a, v) { st[a.id] = { on: v, g: {} }; a.g.forEach((g, i) => { st[a.id].g[i] = v ? 1 : 0; }); save(); apply(a); ui(); }
   function setGroup(a, i, v) { st[a.id] = st[a.id] || {}; st[a.id].g = st[a.id].g || {}; st[a.id].g[i] = v ? 1 : 0; if (v) st[a.id].on = true; save(); apply(a); ui(); }
@@ -22938,8 +22972,8 @@ MODS.nav = (function () {
     animDesc: 'The aircraft heads into the wind (TH ≠ TC) so the ground track holds the course. Click a NavLog row to animate that leg.',
     sel: 0
   };
-  M.editor = new PointsEditor({ id: 'nav', min: 2, max: 40, names: true, alt: true, tag: rngTag('s', 'e'), defName: defWp, onChange: () => M.touch() });
-  M.defaultGeo = () => { M.editor.set([{ name: 'WING5', lat: 11.7884, lon: 99.8046 }, { name: 'TP1', lat: 12.2, lon: 100.1 }, { name: 'TP2', lat: 12.95, lon: 99.8 }, { name: 'HUAHIN', lat: 12.6303, lon: 99.9534 }], true); };
+  M.editor = new PointsEditor({ id: 'nav', min: 2, max: 40, names: true, alt: true, ends: true, tag: rngTag('s', 'e'), defName: defWp, onChange: () => M.touch() });
+  M.defaultGeo = () => { M.editor.set([{ name: 'WING5', lat: 11.7884, lon: 99.8046, end: 'O' }, { name: 'TP1', lat: 12.2, lon: 100.1 }, { name: 'TP2', lat: 12.95, lon: 99.8 }, { name: 'HUAHIN', lat: 12.6303, lon: 99.9534, end: 'D' }], true); };
   M.editors = [M.editor]; M.geoTitle = 'Route · waypoints';
   M.geoNote = 'Add waypoints by clicking the map, drawing a line, or editing the table. Drag pins to move them.';
   M.sections = [
@@ -32827,8 +32861,8 @@ const AERO = (function () {
     if (!ed) { toast('The "' + (M ? M.en : 'current') + '" tab has no route table — open Navigation Flight (key 1) to build a route.', 'err'); return false; }
     if (ed.pts.length >= (ed.o.max || 99)) { toast('Route is full (' + ed.o.max + ' points).', 'err'); return false; }
     const nm = String(name || '').trim() || ed.o.defName(ed.pts.length, ed.pts.length + 1);
-    ed.pts.push({ name: nm, lat: +(+lat).toFixed(6), lon: +(+lon).toFixed(6) }); ed.set(ed.pts);
-    toast('Added ' + nm + ' as waypoint ' + ed.pts.length + ' of "' + M.en + '"');
+    const at = ed.add({ name: nm, lat: +(+lat).toFixed(6), lon: +(+lon).toFixed(6) });
+    toast('Added ' + nm + ' as waypoint ' + (at + 1) + ' of "' + M.en + '"');
     return true;
   }
   function popupFor(title, sub, lines, name, lat, lon) {
