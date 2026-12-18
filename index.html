@@ -2745,12 +2745,13 @@ textarea.mcd-in{resize:vertical}
 .mc-nt{font-size:2.43mm;line-height:4.2mm}
 .mc-pw{position:absolute;left:1.2%;right:1.2%;bottom:.6mm}.mc-pw svg{display:block;width:100%;height:auto}
 .mc-cgw{position:absolute;left:50.55%;top:4.5mm;width:48.7%;height:72mm;z-index:2;background:#fff;border:.15mm solid #cfcfcf;display:flex;align-items:center;justify-content:center;overflow:hidden}.mc-cgw svg{display:block;width:100%;height:100%}.mc-cg0{padding:4mm;text-align:center;font-size:2.3mm;color:#555;white-space:normal}
-.mm-sheet{width:210mm;height:297mm;display:flex;flex-direction:column}
-.mm-cell{position:relative;width:210mm;height:148.5mm;box-sizing:border-box;padding:4mm;flex:none}
-.mm-in{position:relative;width:100%;height:100%;overflow:hidden}
+.mm-sheet{width:297mm;height:210mm;display:flex;flex-direction:row}
+.mm-cell{position:relative;width:148.5mm;height:210mm;box-sizing:border-box;padding:4mm;flex:none;--pt:4mm}
+.mm-cell.hole{--pt:14mm}
+.mm-in{position:absolute;left:4mm;right:4mm;top:var(--pt);bottom:4mm;overflow:hidden}
 .mm-flat{position:absolute;inset:0}.mm-flat svg{width:100%;height:100%;display:block}
-.mm-rot{position:absolute;left:50%;top:50%;width:140mm;height:198mm;transform:translate(-50%,-50%) rotate(90deg)}.mm-rot svg{width:100%;height:100%;display:block}
-.mm-cut{position:absolute;left:0;right:0;top:148.5mm;border-top:.25mm dashed #bdbdbd;pointer-events:none}
+.mm-rot{position:absolute;left:50%;top:50%;width:calc(210mm - var(--pt) - 4mm);height:calc(148.5mm - 8mm);transform:translate(-50%,-50%) rotate(90deg)}.mm-rot svg{width:100%;height:100%;display:block}
+.mm-cut{position:absolute;left:148.5mm;top:0;bottom:0;border-left:.25mm dashed #bdbdbd;pointer-events:none}
 
 @media print{
   html[data-mcd-print]{filter:none!important}
@@ -35115,7 +35116,8 @@ const MC = (function () {
     g += '<g transform="translate(' + (W - 22 - bw).toFixed(1) + ' ' + (H - 34) + ')"><rect x="-8" y="-17" width="' + (bw + 16).toFixed(1) + '" height="34" fill="#fff" fill-opacity=".85" rx="3"/><path d="M0 0v8h' + bw.toFixed(1) + 'v-8" fill="none" stroke="#111" stroke-width="2"/><text x="' + (bw / 2).toFixed(1) + '" y="-4" text-anchor="middle" font-size="13" font-weight="700" fill="#111">' + bn + ' NM</text></g>';
     g += '<g transform="translate(' + (W - 30) + ' 78)"><rect x="-16" y="-26" width="32" height="58" fill="#fff" fill-opacity=".8" rx="4"/><path d="M0 -20 L9 8 L0 2 L-9 8Z" fill="#111"/><text y="26" text-anchor="middle" font-size="14" font-weight="800" fill="#111">N</text></g>';
     const cap = (attr ? attr + '  ·  ' : '') + (ctrN ? 'เขต CTR: AIP ENR 2.1 / AD 2.17 AIRAC ' + CZ.airac + '  ·  ' : '') + 'ความถี่/ข้อมูลสนาม: AIP Thailand ' + (DIR.airac && DIR.airac.amdt ? DIR.airac.amdt + ' มีผล ' + DIR.airac.eff : '') + ' — ตรวจสอบก่อนบิน';
-    g += '<g><rect x="0" y="' + (H - 18) + '" width="' + Math.min(W, cap.length * 5.4 + 14).toFixed(0) + '" height="18" fill="#fff" fill-opacity=".8"/><text x="6" y="' + (H - 5) + '" font-size="10" fill="#222">' + esc(cap) + '</text></g>';
+    const capFs = Math.min(10, 10 * (W - 14) / (cap.length * 5.4)), capW = Math.min(W, cap.length * 5.4 * capFs / 10 + 14);   // long caption on the narrow (portrait) map: shrink to fit
+    g += '<g><rect x="0" y="' + (H - 18) + '" width="' + capW.toFixed(0) + '" height="18" fill="#fff" fill-opacity=".8"/><text x="6" y="' + (H - 5) + '" font-size="' + capFs.toFixed(2) + '" fill="#222">' + esc(cap) + '</text></g>';
     g += '</g><rect x=".75" y=".75" width="' + (W - 1.5) + '" height="' + (H - 1.5) + '" fill="none" stroke="#111" stroke-width="1.5"/></svg>';
     return { html: g, W, H, rot90, boxes: boxes.map(b => ({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h })), pts, title, tiles: base !== 'none' };
   }
@@ -35194,9 +35196,10 @@ const MC = (function () {
     const out = []; pairs.forEach(p => { const f = mk(p[0], p[1], 0), b = mk(p[0], p[1], 1); f.dataset.face = 'front'; b.dataset.face = 'back'; out.push(f, b); }); return out;
   }
   function mmSheet(r, copies) {
-    const cell = () => { const inn = T('div', 'mm-in'); const wrap = T('div', r.rot90 ? 'mm-rot' : 'mm-flat'); wrap.innerHTML = r.html; inn.append(wrap); return T('div', 'mm-cell', inn); };
+    const o = st().opt;                                              // same layout and options as the Mission Card: A4 landscape, two 148.5 x 210 mm cards side by side, optional punch mark + cut line
+    const cell = () => { const inn = T('div', 'mm-in'); const wrap = T('div', r.rot90 ? 'mm-flat' : 'mm-rot'); wrap.innerHTML = r.html; inn.append(wrap); return T('div', 'mm-cell' + (o.mark ? ' hole' : ''), [inn].concat(markNode(o.mark))); };
     const cells = [cell()]; if (copies > 1) cells.push(cell());
-    return T('div', 'mm-sheet', cells.concat(copies > 1 ? [T('div', 'mm-cut')] : []));
+    return T('div', 'mm-sheet', cells.concat(copies > 1 && o.cut ? [T('div', 'mm-cut')] : []));
   }
 
   /* ---------------- preview ---------------- */
@@ -35216,9 +35219,9 @@ const MC = (function () {
       cardSheets(R).forEach(sh => { pvHost.append(T('div', 'mcd-pvl', sh.dataset.face === 'front' ? 'หน้าหน้า' : 'หน้าหลัง'), T('div', 'mcd-fit', sh)); });
     } else {
       const r = MC.mm.build(), cp = s.mm.copies > 1 ? 2 : 1;
-      if (sheetView) { pvHost.append(T('div', 'mcd-pvh', 'ตัวอย่างหน้ากระดาษ A4 แนวตั้ง' + (r.rot90 ? ' · แผนที่ถูกหมุน 90° ให้เต็มบัตร' : '') + ' · ' + cp + ' ใบ'), T('div', 'mcd-fit', mmSheet(r, cp))); waitTiles(pvHost, 6000); }
+      if (sheetView) { pvHost.append(T('div', 'mcd-pvh', 'ตัวอย่างหน้ากระดาษ A4 แนวนอน' + (r.rot90 ? '' : ' · แผนที่ถูกหมุน 90° ให้เต็มบัตร') + ' · ' + cp + ' ใบ'), T('div', 'mcd-fit', mmSheet(r, cp))); waitTiles(pvHost, 6000); }
       else {
-        const box = T('div', 'mcd-mmbox'); box.innerHTML = r.html; pvHost.append(T('div', 'mcd-pvh', 'แผนที่ (มุมมองตามจริง) · ลากกล่องข้อมูลสนามเพื่อย้ายตำแหน่ง · ' + (r.rot90 ? 'เวลาพิมพ์จะหมุน 90° ลงบัตร' : 'พิมพ์แนวนอนบนบัตร')), box);
+        const box = T('div', 'mcd-mmbox'); box.innerHTML = r.html; pvHost.append(T('div', 'mcd-pvh', 'แผนที่ (มุมมองตามจริง) · ลากกล่องข้อมูลสนามเพื่อย้ายตำแหน่ง · ' + (r.rot90 ? 'พิมพ์ตั้งเต็มใบบัตร' : 'เวลาพิมพ์จะหมุน 90° ลงบัตร')), box);
         const svg = box.querySelector('svg'); if (svg) { svg.style.width = '100%'; svg.style.height = 'auto'; svg.style.display = 'block'; }
         if (svg && !r.empty) wireDrag(svg, r);
       }
@@ -35242,8 +35245,8 @@ const MC = (function () {
   function printKind(kind) {
     const s = st(), R = resolve(), host = T('div', ''); host.id = 'mcd-print';
     let sheets, size;
-    if (kind === 'card') { sheets = cardSheets(R); size = 'A4 landscape'; } else { const r = MC.mm.build(); sheets = [mmSheet(r, s.mm.copies > 1 ? 2 : 1)]; size = 'A4 portrait'; }
-    sheets.forEach(sh => host.append(T('div', 'mcd-ppage ' + (kind === 'card' ? 'land' : 'port'), sh)));
+    if (kind === 'card') { sheets = cardSheets(R); size = 'A4 landscape'; } else { const r = MC.mm.build(); sheets = [mmSheet(r, s.mm.copies > 1 ? 2 : 1)]; size = 'A4 landscape'; }
+    sheets.forEach(sh => host.append(T('div', 'mcd-ppage ' + 'land', sh)));
     document.body.append(host);
     const css = document.createElement('style'); css.id = 'mcd-page-css'; css.textContent = '@page{size:' + size + ';margin:0}'; document.head.append(css);
     document.documentElement.dataset.mcdPrint = '1';
@@ -35370,8 +35373,8 @@ const MC = (function () {
       sec('1 · จุดเส้นทาง', [src, list, dl]),
       sec('2 · การแสดงผล', [
         fld('แผนที่พื้นหลัง', sel(m, 'base', [['sat', 'ภาพดาวเทียม Esri (ต้องต่อเน็ต)'], ['topo', 'ภูมิประเทศ Esri (ต้องต่อเน็ต)'], ['street', 'ถนน Esri (ต้องต่อเน็ต)'], ['none', 'แผนที่วาด (ไม่ต้องใช้เน็ต)']])),
-        fld('ทิศแผนที่บนบัตร', sel(m, 'rot', [['auto', 'อัตโนมัติ (เส้นทางแนวเหนือ–ใต้ → หมุน 90°)'], ['0', 'แนวนอนปกติ'], ['90', 'หมุน 90° ตามตัวอย่าง']])),
-        h('div', { class: 'mcd-g4' }, [fld('จำนวนใบ', sel(m, 'copies', [[2, '2 ใบ (ตัดกลาง)'], [1, '1 ใบ']])), fld('ทิศบนเส้น', sel(m, 'brg', [['tc', 'True course'], ['mc', 'Magnetic course']])), fld('Mag var (° E+)', reg(tin(m, 'varE', ''), r => (r.X.nav && r.X.nav.v ? r.X.nav.v.varE : ''))), fld('วงแหวน NM', tin(m, 'rings', 'เช่น 10, 20'))]),
+        fld('ทิศแผนที่บนบัตร', sel(m, 'rot', [['auto', 'อัตโนมัติ (เส้นทางแนวเหนือ–ใต้ → แผนที่ตั้ง · แนวตะวันออก–ตะวันตก → แผนที่นอน หมุน 90° ลงบัตร)'], ['0', 'แผนที่แนวนอน (หมุน 90° ลงบัตร)'], ['90', 'แผนที่แนวตั้ง (ไม่หมุน)']])),
+        h('div', { class: 'mcd-g4' }, [fld('จำนวนใบ', sel(m, 'copies', [[2, '2 ใบ (ซ้าย–ขวา ตัดกลาง)'], [1, '1 ใบ']])), fld('ทิศบนเส้น', sel(m, 'brg', [['tc', 'True course'], ['mc', 'Magnetic course']])), fld('Mag var (° E+)', reg(tin(m, 'varE', ''), r => (r.X.nav && r.X.nav.v ? r.X.nav.v.varE : ''))), fld('วงแหวน NM', tin(m, 'rings', 'เช่น 10, 20'))]),
         h('div', { class: 'mcd-g4' }, [fld('ขนาดตัวอักษร', tin(m, 'fs', '10.5')), fld('ซูม (0.5–2)', tin(m, 'zoom', '1')), fld('ชื่อเรื่อง', tin(m, 'title', 'อัตโนมัติ เช่น VTPI - VTBP'))]),
         chk({ get v() { return m.ctr !== false; }, set v(x) { m.ctr = x; } }, 'v', 'วาดเขต Control Zone (CTR จาก AIP ENR 2.1 — วงกลม/รูปตามจุดและส่วนโค้ง, class, ความสูง; สนามที่ ENR ไม่มีใช้วงกลมจาก AD 2.17)', () => { save(); drawPreview(); }),
         chk({ get v() { return m.turns != null ? !!m.turns : m.src !== 'auto'; }, set v(x) { m.turns = x; } }, 'v', 'แสดงจุดเลี้ยว + ป้ายทิศ/ระยะทุกช่วง (ปิด = เส้นทางกับสนามเท่านั้น, ระยะรวมระหว่างสนาม)', () => { save(); drawPreview(); }),
@@ -35379,7 +35382,7 @@ const MC = (function () {
       ]),
       sec('3 · กล่องข้อมูลสนาม (จากไดเรกทอรี AIP ' + (DIR.airac ? DIR.airac.amdt : '') + ')', [note(codes.length ? 'ลากกล่องในตัวอย่างเพื่อย้าย · แก้ข้อความ/สี/ซ่อนได้ทีละสนาม' : 'ยังไม่มีสนามบนเส้นทาง — เพิ่มจุดสนาม (รหัส ICAO) ก่อน')].concat(bx)),
       sec('4 · กล่องพิเศษ (เช่น OSCAR / FOCAL)', cu.concat([h('div', { class: 'mcd-row' }, btn('＋ กล่องพิเศษ', () => { m.custom.push({ t: '', txt: '', col: 'orange' }); save(); rebuild(); }), (DIR.special || []).map(q => btn('＋ ' + q.t, () => { m.custom.push({ t: q.t, txt: q.l.join('\n'), col: 'orange' }); save(); rebuild(); })))])),
-      sec('5 · พิมพ์', [chk({ get v() { return sheetView; }, set v(x) { sheetView = x; } }, 'v', 'ดูตัวอย่างเป็นหน้ากระดาษ (A4 แนวตั้ง) แทนมุมมองแก้ไข', () => { drawPreview(); }), note('พิมพ์กระดาษ A4 แนวตั้ง Scale 100 % · 2 ใบต่อแผ่น ตัดตามเส้นประกลาง · ภาพพื้นหลังโหลดจาก Esri ตอนพิมพ์ (ต้องต่อเน็ต) — ถ้าอยากพิมพ์ออฟไลน์ให้เลือก “แผนที่วาด”')]));
+      sec('5 · พิมพ์', [chk({ get v() { return sheetView; }, set v(x) { sheetView = x; } }, 'v', 'ดูตัวอย่างเป็นหน้ากระดาษ (A4 แนวนอน) แทนมุมมองแก้ไข', () => { drawPreview(); }), note('พิมพ์กระดาษ A4 แนวนอน Scale 100 % เหมือน Mission Card · 2 ใบต่อแผ่น (ซ้าย–ขวา) ตัดตามเส้นประกลาง · เครื่องหมายเจาะรูและเส้นตัดใช้ตัวเลือกเดียวกับหัวข้อ 6 ของแท็บ Mission Card · ภาพพื้นหลังโหลดจาก Esri ตอนพิมพ์ (ต้องต่อเน็ต) — ถ้าอยากพิมพ์ออฟไลน์ให้เลือก “แผนที่วาด”')]));
   }
 
   /* ---------------- the tab ---------------- */
@@ -35393,7 +35396,7 @@ const MC = (function () {
     root = document.getElementById('mcd'); if (!root) return; const s = st();
     const top = h('div', { class: 'mcd-top' }, h('div', { class: 'mcd-ti' }, h('b', null, 'MISSION CARD · MINIMAP'), h('span', null, 'บัตรภารกิจและแผนที่ย่อ สำหรับพิมพ์ A4 (ซ้าย–ขวา ครึ่งแผ่น) — ดึงจากแผนภารกิจหรือกรอกเอง')),
       h('div', { class: 'mcd-tabs' }, [['card', 'Mission Card'], ['mm', 'Minimap']].map(q => h('button', { type: 'button', class: 'btn', 'data-t': q[0], onclick: () => { st().tab = q[0]; save(); rebuild(); } }, q[1]))),
-      h('div', { class: 'mcd-act' }, btn('🖨 พิมพ์ Mission Card (A4 แนวนอน)', () => printKind('card'), 'pri'), btn('🖨 พิมพ์ Minimap (A4 แนวตั้ง)', () => printKind('mm'), 'pri'), btn('↻ อ่านข้อมูลใหม่', () => rebuild(), '', 'อ่านค่าจาก Navigation / W&B / Briefing อีกครั้ง'), btn('ล้างทั้งหมด', () => { if (confirm('ล้างข้อมูล Mission Card และ Minimap ทั้งหมด?')) { MC.setS(MC.dflt()); save(); rebuild(); } }, 'ghost')));
+      h('div', { class: 'mcd-act' }, btn('🖨 พิมพ์ Mission Card (A4 แนวนอน)', () => printKind('card'), 'pri'), btn('🖨 พิมพ์ Minimap (A4 แนวนอน)', () => printKind('mm'), 'pri'), btn('↻ อ่านข้อมูลใหม่', () => rebuild(), '', 'อ่านค่าจาก Navigation / W&B / Briefing อีกครั้ง'), btn('ล้างทั้งหมด', () => { if (confirm('ล้างข้อมูล Mission Card และ Minimap ทั้งหมด?')) { MC.setS(MC.dflt()); save(); rebuild(); } }, 'ghost')));
     edHost = h('div', { class: 'mcd-ed' }); pvHost = h('div', { class: 'mcd-pv' });
     root.replaceChildren(top, h('div', { class: 'mcd-body' }, edHost, pvHost));
     if (window.ResizeObserver) { ro = new ResizeObserver(() => fitPreview()); ro.observe(pvHost); }
