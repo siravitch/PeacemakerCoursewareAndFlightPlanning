@@ -34860,7 +34860,47 @@ const MC = (function () {
   }
   const knownAll = () => { const o = {}; Object.keys(AP).forEach(c => { const k = apKnownLL(c); if (k) o[c] = k; }); try { (AERO.SEED_PTS || []).concat((AERO.S && AERO.S.user && AERO.S.user.pts) || []).forEach(p => { if (p.kind === 'apt' && /^[A-Z]{4}$/.test(p.id) && !o[p.id]) o[p.id] = [p.lat, p.lon]; }); } catch (e) { /* ignore */ } return o; };
 
-  /* Aerodrome / control zones: circles from AIP Thailand AD 2.17 "ATS AIRSPACE" (AIRAC 26 NOV 2026), [lat, lon, radius NM, class, vertical limit]. Non-circular zones (VTPM, VTSH, VTUQ), VTCI (none) and the large Bangkok CTR/TMA from ENR are not here. VTBW centre as printed in AIP has seconds = 88.97 (typo, <= 0.25 NM). */
+  /* Control zones (CTR) from AIP Thailand ENR 2.1 "FIR, UIR and CTA", AIRAC 26 NOV 2026: circles [centre, NM] and outlines built from the listed points + arcs (arcs sampled every 4°; FIR / border sections drawn as straight lines). k = class, v = vertical limits. Aerodromes without an ENR control zone (VTBP, VTBL, VTBW, VTPN, VTSN, VTUZ, VTBS) use the AD 2.17 circle instead, the TMA (terminal control areas) and the exclusion pocket in the Chiang Mai CTR. */
+  const CZ = { airac: '26 NOV 2026', z: {
+    VTBD: { c:[13.9144,100.6056],r:35,n:"Bangkok",k:'C',v:'GND–11000 ft' },
+    VTBK: { c:[14.0894,99.9156],r:25,n:"Kamphaeng Saen",k:'C',v:'GND–6000 ft',ex:'VTBD' },
+    VTBO: { c:[12.2744,102.3139],r:10,n:"Trat",k:'C',v:'GND–2000 ft' },
+    VTBU: { c:[12.6797,101.005],r:5,n:"U-Tapao",k:'C',v:'GND–2000 ft' },
+    VTCC: { p:[[18.7678,98.7969],[18.7799,98.7858],[18.7918,98.7873],[18.8036,98.7897],[18.8152,98.793],[18.8265,98.7971],[18.8375,98.8022],[18.8482,98.808],[18.8584,98.8146],[18.8681,98.822],[18.8773,98.8301],[18.886,98.8389],[18.894,98.8484],[18.9013,98.8584],[18.908,98.8689],[18.9139,98.88],[18.9191,98.8914],[18.9234,98.9033],[18.9269,98.9154],[18.9296,98.9277],[18.9315,98.9403],[18.9325,98.9529],[18.9211,98.9653],[19.2011,99.1803],[19.1984,99.2262],[19.1767,99.2622],[19.1524,99.2962],[19.1111,99.3133],[18.8178,99.1219],[18.8328,99.2983],[18.8107,99.3098],[18.787,99.3123],[18.7631,99.3129],[18.7393,99.3118],[18.7156,99.3088],[18.6922,99.3041],[18.6692,99.2976],[18.6466,99.2894],[18.6247,99.2795],[18.6035,99.268],[18.5831,99.2549],[18.5637,99.2403],[18.5453,99.2243],[18.528,99.207],[18.512,99.1884],[18.4972,99.1686],[18.4839,99.1478],[18.4719,99.126],[18.4615,99.1034],[18.4527,99.0801],[18.4454,99.0561],[18.4398,99.0317],[18.4358,99.0069],[18.4336,98.9819],[18.433,98.9568],[18.4342,98.9316],[18.437,98.9067],[18.4415,98.882],[18.4477,98.8577],[18.4556,98.834],[18.465,98.8109],[18.4759,98.7886],[18.4883,98.7671],[18.5022,98.7466],[18.5174,98.7273],[18.5381,98.7136],[18.7019,99.0767],[18.6997,99.2025],[18.6133,99.1858],[18.6125,99.0781]],n:"Chiang Mai",k:'C',v:'GND–5000 ft' },
+    VTCH: { c:[19.3197,97.9122],r:10,n:"Mae Hong Son",k:'D',v:'GND–2000 ft' },
+    VTCL: { c:[18.2767,99.5022],r:10,n:"Lampang",k:'C',v:'GND–2000 ft' },
+    VTCN: { c:[18.8092,100.7825],r:10,n:"Nan",k:'C',v:'GND–2000 ft' },
+    VTCP: { c:[18.1342,100.1664],r:10,n:"Phrae",k:'C',v:'GND–2000 ft' },
+    VTCT: { c:[19.9489,99.8831],r:10,n:"Chiang Rai",k:'C',v:'GND–2000 ft' },
+    VTPB: { c:[16.6761,101.1967],r:10,n:"Phetchabun",k:'C',v:'GND–2000 ft' },
+    VTPH: { c:[12.6344,99.9511],r:10,n:"Hua Hin",k:'D',v:'GND–2000 ft' },
+    VTPI: { p:[[14.7532,100.5525],[14.731,100.5165],[14.7176,100.4764],[14.7069,100.4354],[14.699,100.3938],[14.694,100.3517],[14.6919,100.3093],[14.6926,100.2669],[14.6963,100.2246],[14.7028,100.1827],[14.7121,100.1414],[14.7242,100.1008],[14.739,100.0613],[14.7564,100.0229],[14.7765,99.9858],[14.799,99.9503],[14.8238,99.9165],[14.8509,99.8846],[14.8801,99.8548],[14.9112,99.8271],[14.9441,99.8018],[14.9787,99.7789],[15.0147,99.7585],[15.0521,99.7409],[15.0905,99.726],[15.1299,99.7139],[15.1699,99.7048],[15.2105,99.6985],[15.2515,99.6953],[15.2925,99.695],[15.3335,99.6978],[15.3741,99.7035],[15.4143,99.7121],[15.4538,99.7237],[15.4924,99.7382],[15.5299,99.7554],[15.5662,99.7753],[15.601,99.7979],[15.6342,99.8229],[15.6657,99.8503],[15.6951,99.88],[15.7225,99.9117],[15.7477,99.9454],[15.7705,99.9808],[15.7909,100.0179],[15.8087,100.0563],[15.8239,100.0959],[15.8363,100.1366],[15.8459,100.1781],[15.8527,100.2201],[15.8566,100.2626],[15.8577,100.3052],[15.8558,100.3479],[15.851,100.3902],[15.8434,100.4322],[15.833,100.4734],[15.8198,100.5138],[15.8038,100.5531],[15.7853,100.5911],[15.7642,100.6277],[15.7407,100.6627],[15.7148,100.6958],[15.6868,100.7269],[15.6567,100.756],[15.6248,100.7827],[15.5911,100.807],[15.5558,100.8288],[15.5192,100.848],[15.4813,100.8644],[15.4424,100.878],[15.4027,100.8888],[15.3624,100.8966],[15.3216,100.9015],[15.2806,100.9033],[15.2396,100.9022],[15.1987,100.8981],[15.1583,100.891],[15.1184,100.881],[15.0793,100.8681],[15.0411,100.8524],[15.0042,100.834],[14.9682,100.8133],[14.9948,100.8287],[15.0058,100.8195],[15.0162,100.8094],[15.0259,100.7986],[15.0348,100.7872],[15.0429,100.7751],[15.0501,100.7624],[15.0565,100.7492],[15.0619,100.7356],[15.0664,100.7217],[15.0699,100.7074],[15.0725,100.6929],[15.074,100.6783],[15.0745,100.6636],[15.074,100.6488],[15.0725,100.6342],[15.07,100.6197],[15.0665,100.6054],[15.062,100.5915],[15.0566,100.5779],[15.0503,100.5647],[15.0431,100.552],[15.035,100.5399],[15.0261,100.5284],[15.0164,100.5176],[15.0061,100.5075],[14.995,100.4983],[14.9834,100.4898],[14.9712,100.4823],[14.9585,100.4756],[14.9454,100.4699],[14.9319,100.4652],[14.9181,100.4615],[14.9042,100.4589],[14.89,100.4572],[14.8758,100.4566],[14.8616,100.457],[14.8475,100.4585],[14.8335,100.461],[14.8197,100.4646],[14.8062,100.4691],[14.793,100.4747],[14.7802,100.4812],[14.768,100.4886],[14.7562,100.4969],[14.7451,100.506],[14.7346,100.5159]],n:"Takhli",k:'C',v:'2000–11000 ft' },
+    VTPM: { p:[[16.8631,98.5386],[16.8641,98.5508],[16.8631,98.563],[16.8612,98.5751],[16.8586,98.587],[16.8551,98.5986],[16.8509,98.61],[16.8459,98.6211],[16.8402,98.6318],[16.8338,98.642],[16.8268,98.6517],[16.819,98.6609],[16.8107,98.6695],[16.8018,98.6775],[16.7925,98.6848],[16.7826,98.6913],[16.7723,98.6972],[16.7617,98.7023],[16.7507,98.7066],[16.7395,98.71],[16.7281,98.7127],[16.7165,98.7145],[16.7049,98.7154],[16.6932,98.7155],[16.6815,98.7147],[16.6699,98.7131],[16.6584,98.7106],[16.6472,98.7073],[16.6362,98.7032],[16.6255,98.6983],[16.6151,98.6926],[16.6052,98.6862],[16.5957,98.679],[16.5867,98.6712],[16.5783,98.6627],[16.5704,98.6537],[16.5632,98.6441],[16.5566,98.634],[16.5508,98.6234],[16.5457,98.6124],[16.5347,98.6036]],n:"Mae Sot",k:'C',v:'GND–2000 ft' },
+    VTPO: { c:[17.2353,99.8219],r:10,n:"Sukhothai",k:'C',v:'GND–2000 ft' },
+    VTPP: { c:[16.7703,100.2914],r:15,n:"Phitsanulok",k:'C',v:'GND–2000 ft' },
+    VTSB: { c:[9.1294,99.1347],r:10,n:"Surat Thani",k:'C',v:'GND–3000 ft' },
+    VTSC: { c:[6.5272,101.7453],r:10,n:"Narathiwat",k:'C',v:'GND–2000 ft' },
+    VTSE: { c:[10.7111,99.3656],r:15,n:"Chumphon",k:'D',v:'GND–2000 ft' },
+    VTSF: { c:[8.5417,99.9469],r:10,n:"Nakhon Si Thammarat",k:'C',v:'GND–2000 ft' },
+    VTSG: { c:[8.1075,98.9775],r:10,n:"Krabi",k:'C',v:'GND–2000 ft' },
+    VTSK: { c:[6.7883,101.1481],r:10,n:"Pattani",k:'C',v:'GND–2000 ft' },
+    VTSM: { c:[9.5489,100.0625],r:10,n:"Samui",k:'C',v:'GND–3000 ft' },
+    VTSP: { c:[8.1139,98.3069],r:10,n:"Phuket",k:'C',v:'GND–2000 ft' },
+    VTSR: { c:[9.7781,98.5836],r:10,n:"Ranong",k:'C',v:'GND–2000 ft' },
+    VTSS: { c:[6.9342,100.3881],r:15,n:"Hat Yai",k:'C',v:'GND–3000 ft' },
+    VTST: { c:[7.5089,99.6261],r:10,n:"Trang",k:'C',v:'GND–2000 ft' },
+    VTSY: { p:[[5.9464,101.0975],[5.8025,101.3103],[5.8141,101.3091],[5.8255,101.3067],[5.8367,101.3035],[5.8477,101.2995],[5.8583,101.2948],[5.8686,101.2893],[5.8785,101.2831],[5.8879,101.2762],[5.8969,101.2687],[5.9053,101.2606],[5.9131,101.2519],[5.9203,101.2426],[5.9268,101.2329],[5.9326,101.2228],[5.9377,101.2123],[5.9421,101.2014],[5.9457,101.1903],[5.9485,101.1789],[5.9505,101.1674],[5.9517,101.1557],[5.9521,101.144],[5.9517,101.1323],[5.9505,101.1206],[5.9484,101.1091]],n:"Betong",k:'D',v:'GND–4000 ft' },
+    VTUD: { c:[17.3847,102.775],r:10,n:"Udon",k:'C',v:'GND–3000 ft' },
+    VTUI: { c:[17.2142,104.1367],r:10,n:"Sakon Nakhon",k:'C',v:'GND–2000 ft' },
+    VTUK: { c:[16.4708,102.7881],r:10,n:"Khon Kaen",k:'C',v:'GND–2000 ft' },
+    VTUL: { c:[17.4469,101.7231],r:10,n:"Loei",k:'C',v:'GND–2000 ft' },
+    VTUN: { p:[[15.1266,102.3598],[15.1933,102.6131],[15.152,102.633],[15.1091,102.6488],[15.0651,102.661],[15.0203,102.6697],[14.975,102.6747],[14.9295,102.676],[14.8849,102.6631],[14.8516,102.4131],[14.83,102.3998],[14.8075,102.3911],[14.7856,102.3807],[14.7644,102.3687],[14.7442,102.3552],[14.725,102.3402],[14.7068,102.3238],[14.6899,102.3061],[14.6742,102.2871],[14.6599,102.2671],[14.6471,102.246],[14.6357,102.224],[14.626,102.2013],[14.6178,102.1779],[14.6113,102.1539],[14.6064,102.1295],[14.6033,102.1048],[14.602,102.0799],[14.6023,102.055],[14.6016,102.0299],[14.5016,101.6799],[14.526,101.6432],[14.5576,101.6133],[14.5913,101.5858],[14.6267,101.561],[14.6639,101.5389],[14.7025,101.5198],[14.7424,101.5035],[14.7849,101.4966],[14.8982,101.7299],[14.922,101.7282],[14.9458,101.7281],[14.9696,101.7298],[14.9932,101.7332],[15.0165,101.7384],[15.0394,101.7452],[15.0617,101.7538],[15.0834,101.764],[15.1043,101.7757],[15.1244,101.789],[15.1435,101.8037],[15.1615,101.8198],[15.1784,101.8372],[15.1941,101.8559],[15.2084,101.8756],[15.2213,101.8963],[15.2327,101.918],[15.2426,101.9404],[15.251,101.9635],[15.2577,101.9872],[15.2628,102.0113],[15.2662,102.0358],[15.2679,102.0604],[15.2679,102.0851],[15.2662,102.1097],[15.2628,102.1341],[15.2577,102.1583],[15.251,102.1819],[15.2426,102.2051],[15.2327,102.2275],[15.2213,102.2491],[15.2083,102.2699],[15.194,102.2896],[15.1784,102.3082],[15.1615,102.3256],[15.1435,102.3417]],n:"Khorat",k:'C',v:'GND–11000 ft' },
+    VTUO: { c:[15.2394,103.2589],r:10,n:"Buri Ram",k:'C',v:'GND–2000 ft' },
+    VTUU: { c:[15.2453,104.8658],r:10,n:"Ubon",k:'C',v:'GND–3000 ft' },
+    VTUV: { c:[16.1169,103.7722],r:10,n:"Roiet",k:'C',v:'GND–2000 ft' },
+    VTUW: { p:[[17.5514,104.6461],[17.3181,104.7911],[17.3056,104.7898],[17.2956,104.7833],[17.2861,104.7761],[17.2771,104.7682],[17.2686,104.7596],[17.2607,104.7505],[17.2535,104.7407],[17.2469,104.7305],[17.2411,104.7198],[17.236,104.7088],[17.2316,104.6973],[17.228,104.6856],[17.2252,104.6736],[17.2233,104.6615],[17.2221,104.6492],[17.2218,104.6369],[17.2223,104.6246],[17.2236,104.6124],[17.2258,104.6003],[17.2288,104.5883],[17.2325,104.5767],[17.2371,104.5653],[17.2424,104.5543],[17.2484,104.5437],[17.2551,104.5336],[17.2625,104.524],[17.2705,104.515],[17.2791,104.5066],[17.2882,104.4989],[17.2979,104.4918],[17.308,104.4855],[17.3185,104.4799],[17.3293,104.4751],[17.3405,104.4712],[17.3518,104.4681],[17.3634,104.4658],[17.3751,104.4644],[17.3868,104.4638],[17.3986,104.4641],[17.4103,104.4653],[17.4219,104.4674],[17.4333,104.4703],[17.4445,104.474],[17.4555,104.4786],[17.4661,104.4839],[17.4763,104.4901],[17.486,104.497],[17.4953,104.5045],[17.5041,104.5128],[17.5122,104.5217],[17.5198,104.5311],[17.5267,104.5411],[17.5329,104.5516],[17.5384,104.5625],[17.5431,104.5738],[17.5471,104.5854],[17.5502,104.5973],[17.5526,104.6094],[17.5541,104.6216],[17.5548,104.6339]],n:"Nakhon Phanom",k:'C',v:'GND–2000 ft' }
+  } };
+  /* Aerodrome ATS airspace: circles from AIP Thailand AD 2.17 (AIRAC 26 NOV 2026), [lat, lon, radius NM, class, vertical limit]. Used only where ENR 2.1 has no control zone for that aerodrome (the AD 2.17 circle is the tower / aerodrome zone, usually smaller than the ENR CTR). Arc-shaped VTSH, and VTCI (none), are not here. VTBW centre as printed has seconds = 88.97 (typo, <= 0.25 NM). */
   const CTR = { airac: '26 NOV 2026', z: {
     VTBD:[13.91444,100.60556,5,'C','2000 ft AGL'],
     VTBK:[14.10023,99.91216,5,'C','2000 ft AGL'],
@@ -34966,21 +35006,37 @@ const MC = (function () {
     pts.forEach(p => { if (p.c && AP[p.c] && !apts.some(a => a.c === p.c)) apts.push({ c: p.c, lat: p.lat, lon: p.lon }); });
     pts.forEach(p => { if (p.c && !AP[p.c] && !apts.some(a => a.c === p.c) && K[p.c]) apts.push({ c: p.c, lat: p.lat, lon: p.lon }); });
     rings.forEach(nm => apts.forEach(a => { const q = P(a.lat, a.lon); g += '<circle cx="' + q.x.toFixed(1) + '" cy="' + q.y.toFixed(1) + '" r="' + (nm * 1852 * ppm).toFixed(1) + '" fill="none" stroke="#2f5da8" stroke-opacity=".75" stroke-width="1.3" stroke-dasharray="6 4"/>'; }));
-    const xy = pts.map(p => P(p.lat, p.lon)), ctrLabs = []; let ctrTxt = '';
-    /* control / aerodrome traffic zones (AIP AD 2.17 circles) — drawn under the route: the zones of the airfields on the route, and any other zone the route runs through */
-    let ctrN = 0;
+    const xy = pts.map(p => P(p.lat, p.lon)), ctrLabs = []; let ctrTxt = '', ctrN = 0;
+    /* control zones: ENR 2.1 CTR (circle or outline), and the AD 2.17 circle where ENR has none — the zones of the airfields on the route, and any other zone the route runs through; drawn under the route, big ones first */
     const segD = (q, a, b) => { const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / l2)) : 0; return Math.hypot(q.x - (a.x + t * dx), q.y - (a.y + t * dy)); };
-    if (m.ctr !== false) Object.keys(CTR.z).forEach(c => {
-      const z = CTR.z[c], q = P(z[0], z[1]), rp = z[2] * 1852 * S / (MPW * Math.cos(z[0] * D2R));
-      if (rp < 5 || q.x + rp < 0 || q.x - rp > W || q.y + rp < 0 || q.y - rp > H) return;
-      const onRoute = apts.some(a => a.c === c) || pts.some(p => p.c === c); if (!onRoute) { let hitR = false; for (let i = 0; i + 1 < xy.length && !hitR; i++) hitR = segD(q, xy[i], xy[i + 1]) < rp; if (!hitR) return; }
-      const cc = z[3] === 'C' ? '#c026d3' : z[3] === 'D' ? '#1d4ed8' : '#475569', tx = c + ' ' + (z[3] ? z[3] + ' · ' : '') + z[2] + 'NM · ' + z[4], tw = tx.length * fs * 0.58 + 8;
-      g += '<circle cx="' + q.x.toFixed(1) + '" cy="' + q.y.toFixed(1) + '" r="' + rp.toFixed(1) + '" fill="' + cc + '" fill-opacity=".07" stroke="#fff" stroke-opacity=".7" stroke-width="4.4"/><circle cx="' + q.x.toFixed(1) + '" cy="' + q.y.toFixed(1) + '" r="' + rp.toFixed(1) + '" fill="none" stroke="' + cc + '" stroke-width="2.2" stroke-dasharray="10 5"/>';
-      const hw = tw / 2, hh2 = fs + 6, cand = [[q.x, q.y - rp - 5, 'middle'], [q.x, q.y + rp + fs + 4, 'middle'], [q.x + rp + 6, q.y + fs / 3, 'start'], [q.x - rp - 6, q.y + fs / 3, 'end']];
+    const inPoly = (q, ps) => { let o = false; for (let i = 0, j = ps.length - 1; i < ps.length; j = i++) if ((ps[i].y > q.y) !== (ps[j].y > q.y) && q.x < (ps[j].x - ps[i].x) * (q.y - ps[i].y) / (ps[j].y - ps[i].y) + ps[i].x) o = !o; return o; };
+    const rsamp = []; for (let i = 0; i + 1 < xy.length; i++) { const A = xy[i], B = xy[i + 1], n = Math.max(1, Math.round(Math.hypot(B.x - A.x, B.y - A.y) / 6)); for (let k = 0; k <= n; k++) rsamp.push({ x: A.x + (B.x - A.x) * k / n, y: A.y + (B.y - A.y) * k / n }); }
+    const zones = [];
+    if (m.ctr !== false) {
+      Object.keys(CZ.z).forEach(c => { const q = CZ.z[c]; zones.push({ c, kind: 'CTR', k: q.k, v: q.v, cir: q.c ? { lat: q.c[0], lon: q.c[1], r: q.r } : null, poly: q.p || null, ex: q.ex }); });
+      Object.keys(CTR.z).forEach(c => { if (CZ.z[c]) return; const z = CTR.z[c]; zones.push({ c, kind: 'AD 2.17', k: z[3], v: z[4], cir: { lat: z[0], lon: z[1], r: z[2] } }); });
+    }
+    zones.forEach(zn => {
+      if (zn.cir) { const q = P(zn.cir.lat, zn.cir.lon); zn.rp = zn.cir.r * 1852 * S / (MPW * Math.cos(zn.cir.lat * D2R)); zn.q = q; zn.bb = { x: q.x - zn.rp, y: q.y - zn.rp, w: 2 * zn.rp, h: 2 * zn.rp }; }
+      else { zn.ps = zn.poly.map(p => P(p[0], p[1])); const xs = zn.ps.map(p => p.x), ys = zn.ps.map(p => p.y), x0 = Math.min.apply(null, xs), y0 = Math.min.apply(null, ys); zn.bb = { x: x0, y: y0, w: Math.max.apply(null, xs) - x0, h: Math.max.apply(null, ys) - y0 }; }
+      zn.area = zn.bb.w * zn.bb.h;
+    });
+    zones.sort((a, b) => b.area - a.area).forEach(zn => {
+      const bb = zn.bb; if (bb.w < 10 || bb.x + bb.w < 0 || bb.x > W || bb.y + bb.h < 0 || bb.y > H) return;
+      const onRoute = apts.some(a => a.c === zn.c) || pts.some(p => p.c === zn.c) || (zn.cir ? xy.some((q, i) => i + 1 < xy.length && segD(zn.q, q, xy[i + 1]) < zn.rp) : rsamp.some(q => inPoly(q, zn.ps)));
+      if (!onRoute) return;
+      const cc = zn.k === 'C' ? '#c026d3' : zn.k === 'D' ? '#1d4ed8' : '#475569', ctr = zn.kind === 'CTR';
+      const tx = zn.c + ' ' + zn.kind + ' ' + (zn.k ? zn.k + ' · ' : '') + (zn.cir ? zn.cir.r + 'NM · ' : '') + zn.v, tw = tx.length * fs * 0.58 + 8;
+      const shape = at => zn.cir ? '<circle cx="' + zn.q.x.toFixed(1) + '" cy="' + zn.q.y.toFixed(1) + '" r="' + zn.rp.toFixed(1) + '" ' + at + '/>' : '<path d="M' + zn.ps.map(p => p.x.toFixed(1) + ' ' + p.y.toFixed(1)).join('L') + 'Z" ' + at + '/>';
+      let gx = '', gclose = '';
+      if (zn.ex && CZ.z[zn.ex] && CZ.z[zn.ex].c) { const e = CZ.z[zn.ex], eq = P(e.c[0], e.c[1]), er = e.r * 1852 * S / (MPW * Math.cos(e.c[0] * D2R)); gx = '<clipPath id="mmx' + zn.c + '"><path clip-rule="evenodd" d="M-9999 -9999H19999V19999H-9999Z M' + (eq.x - er).toFixed(1) + ' ' + eq.y.toFixed(1) + 'a' + er.toFixed(1) + ' ' + er.toFixed(1) + ' 0 1 0 ' + (2 * er).toFixed(1) + ' 0a' + er.toFixed(1) + ' ' + er.toFixed(1) + ' 0 1 0 ' + (-2 * er).toFixed(1) + ' 0Z"/></clipPath><g clip-path="url(#mmx' + zn.c + ')">'; gclose = '</g>'; }
+      g += gx + shape('fill="' + cc + '" fill-opacity="' + (ctr ? '.06' : '.07') + '" stroke="#fff" stroke-opacity=".7" stroke-width="4.4"') + shape('fill="none" stroke="' + cc + '" stroke-width="' + (ctr ? '2.4' : '1.8') + '" stroke-dasharray="' + (ctr ? '11 5' : '3 4') + '"') + gclose;
+      const cl = (x, lo, hi) => Math.max(lo, Math.min(hi, x)), hh2 = fs + 6;
+      const cand = [[bb.x + bb.w / 2, bb.y - 5, 'middle'], [bb.x + bb.w / 2, bb.y + bb.h + fs + 4, 'middle'], [bb.x + bb.w + 6, bb.y + bb.h / 2 + fs / 3, 'start'], [bb.x - 6, bb.y + bb.h / 2 + fs / 3, 'end'], [bb.x + bb.w / 2, bb.y + fs + 10, 'middle'], [bb.x + bb.w / 2, bb.y + bb.h - 8, 'middle']].map(cd => [cl(cd[0], tw / 2 + 4, W - tw / 2 - 4), cl(cd[1], 78, H - 26), cd[2]]);
       let best = null; cand.forEach((cd, ci) => {
-        const bx = cd[2] === 'middle' ? cd[0] - hw : cd[2] === 'start' ? cd[0] : cd[0] - tw, by = cd[1] - fs - 2, r = { x: bx, y: by, w: tw, h: hh2 }; let sc = ci * 2;
-        if (r.x < 4 || r.y < 66 || r.x + r.w > W - 4 || r.y + r.h > H - 22) sc += 500 + Math.abs(Math.min(r.x - 4, 0)) + Math.max(0, 66 - r.y) + Math.max(0, r.x + r.w - W + 4) + Math.max(0, r.y + r.h - H + 22);
-        for (let i = 0; i + 1 < xy.length; i++) { const A = xy[i], B = xy[i + 1], n = Math.max(1, Math.round(Math.hypot(B.x - A.x, B.y - A.y) / 6)); for (let k = 0; k <= n; k++) { const X = A.x + (B.x - A.x) * k / n, Y = A.y + (B.y - A.y) * k / n; if (X > r.x - 4 && X < r.x + r.w + 4 && Y > r.y - 4 && Y < r.y + r.h + 4) sc += 30; } }
+        const bx = cd[2] === 'middle' ? cd[0] - tw / 2 : cd[2] === 'start' ? cd[0] : cd[0] - tw, r = { x: bx, y: cd[1] - fs - 2, w: tw, h: hh2 }; let sc = ci * 3;
+        if (r.x < 4 || r.x + r.w > W - 4) sc += 300;
+        rsamp.forEach(q => { if (q.x > r.x - 4 && q.x < r.x + r.w + 4 && q.y > r.y - 4 && q.y < r.y + r.h + 4) sc += 30; });
         ctrLabs.forEach(o => { if (!(r.x + r.w < o.x || r.x > o.x + o.w || r.y + r.h < o.y || r.y > o.y + o.h)) sc += 400; });
         if (!best || sc < best.sc) best = { sc, cd, r };
       });
@@ -35058,7 +35114,7 @@ const MC = (function () {
     const bars = [1, 2, 5, 10, 20, 50, 100], target = (W - 2 * edge) * 0.22 / ppm / 1852, bn = bars.filter(b => b <= target).pop() || bars[0], bw = bn * 1852 * ppm;
     g += '<g transform="translate(' + (W - 22 - bw).toFixed(1) + ' ' + (H - 34) + ')"><rect x="-8" y="-17" width="' + (bw + 16).toFixed(1) + '" height="34" fill="#fff" fill-opacity=".85" rx="3"/><path d="M0 0v8h' + bw.toFixed(1) + 'v-8" fill="none" stroke="#111" stroke-width="2"/><text x="' + (bw / 2).toFixed(1) + '" y="-4" text-anchor="middle" font-size="13" font-weight="700" fill="#111">' + bn + ' NM</text></g>';
     g += '<g transform="translate(' + (W - 30) + ' 78)"><rect x="-16" y="-26" width="32" height="58" fill="#fff" fill-opacity=".8" rx="4"/><path d="M0 -20 L9 8 L0 2 L-9 8Z" fill="#111"/><text y="26" text-anchor="middle" font-size="14" font-weight="800" fill="#111">N</text></g>';
-    const cap = (attr ? attr + '  ·  ' : '') + (ctrN ? 'เขตรอบสนาม: AIP AD 2.17 AIRAC ' + CTR.airac + ' (วงกลม)  ·  ' : '') + 'ความถี่/ข้อมูลสนาม: AIP Thailand ' + (DIR.airac && DIR.airac.amdt ? DIR.airac.amdt + ' มีผล ' + DIR.airac.eff : '') + ' — ตรวจสอบก่อนบิน';
+    const cap = (attr ? attr + '  ·  ' : '') + (ctrN ? 'เขต CTR: AIP ENR 2.1 / AD 2.17 AIRAC ' + CZ.airac + '  ·  ' : '') + 'ความถี่/ข้อมูลสนาม: AIP Thailand ' + (DIR.airac && DIR.airac.amdt ? DIR.airac.amdt + ' มีผล ' + DIR.airac.eff : '') + ' — ตรวจสอบก่อนบิน';
     g += '<g><rect x="0" y="' + (H - 18) + '" width="' + Math.min(W, cap.length * 5.4 + 14).toFixed(0) + '" height="18" fill="#fff" fill-opacity=".8"/><text x="6" y="' + (H - 5) + '" font-size="10" fill="#222">' + esc(cap) + '</text></g>';
     g += '</g><rect x=".75" y=".75" width="' + (W - 1.5) + '" height="' + (H - 1.5) + '" fill="none" stroke="#111" stroke-width="1.5"/></svg>';
     return { html: g, W, H, rot90, boxes: boxes.map(b => ({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h })), pts, title, tiles: base !== 'none' };
@@ -35317,7 +35373,7 @@ const MC = (function () {
         fld('ทิศแผนที่บนบัตร', sel(m, 'rot', [['auto', 'อัตโนมัติ (เส้นทางแนวเหนือ–ใต้ → หมุน 90°)'], ['0', 'แนวนอนปกติ'], ['90', 'หมุน 90° ตามตัวอย่าง']])),
         h('div', { class: 'mcd-g4' }, [fld('จำนวนใบ', sel(m, 'copies', [[2, '2 ใบ (ตัดกลาง)'], [1, '1 ใบ']])), fld('ทิศบนเส้น', sel(m, 'brg', [['tc', 'True course'], ['mc', 'Magnetic course']])), fld('Mag var (° E+)', reg(tin(m, 'varE', ''), r => (r.X.nav && r.X.nav.v ? r.X.nav.v.varE : ''))), fld('วงแหวน NM', tin(m, 'rings', 'เช่น 10, 20'))]),
         h('div', { class: 'mcd-g4' }, [fld('ขนาดตัวอักษร', tin(m, 'fs', '10.5')), fld('ซูม (0.5–2)', tin(m, 'zoom', '1')), fld('ชื่อเรื่อง', tin(m, 'title', 'อัตโนมัติ เช่น VTPI - VTBP'))]),
-        chk({ get v() { return m.ctr !== false; }, set v(x) { m.ctr = x; } }, 'v', 'วาดเขตรอบสนาม (CTR/ATZ จาก AIP AD 2.17 — วงกลมรัศมี NM, class, ความสูง)', () => { save(); drawPreview(); }),
+        chk({ get v() { return m.ctr !== false; }, set v(x) { m.ctr = x; } }, 'v', 'วาดเขต Control Zone (CTR จาก AIP ENR 2.1 — วงกลม/รูปตามจุดและส่วนโค้ง, class, ความสูง; สนามที่ ENR ไม่มีใช้วงกลมจาก AD 2.17)', () => { save(); drawPreview(); }),
         chk({ get v() { return m.turns != null ? !!m.turns : m.src !== 'auto'; }, set v(x) { m.turns = x; } }, 'v', 'แสดงจุดเลี้ยว + ป้ายทิศ/ระยะทุกช่วง (ปิด = เส้นทางกับสนามเท่านั้น, ระยะรวมระหว่างสนาม)', () => { save(); drawPreview(); }),
         note('ทิศ/ระยะบนเส้นคำนวณจากพิกัดจุดต่อจุด (วงกลมใหญ่) ไม่ใช่จากลม · ถ้าเลือก Magnetic ต้องใส่ Mag var เอง (Navigation มีช่องเดียวกัน)')
       ]),
