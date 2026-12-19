@@ -2823,20 +2823,34 @@ html[data-gps="1"] #cw{display:none}
 html[data-gps="1"] body{background:radial-gradient(1400px 800px at 15% -10%,#12283f 0%,#0a1520 55%,#060b12 100%)}
 #gps .g-wrap{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start;justify-content:center;width:100%;color:var(--ink)}
 #gps .g-left{flex:1 1 620px;max-width:860px;min-width:0}
-#gps .g-dev{display:flex;gap:12px;background:linear-gradient(#2d333a,#1a1e23);border:1px solid #3a424b;border-radius:22px;padding:14px;box-shadow:0 10px 30px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08);position:relative}
-html[data-theme="day"] #gps .g-dev{filter:invert(1) hue-rotate(180deg)}
-#gps .g-scr{flex:1 1 auto;min-width:0;background:#000;border:7px solid #0a0c0e;border-radius:10px;box-shadow:inset 0 0 0 1px #2a3036;align-self:flex-start}
+#gps .g-dev{display:flex;gap:2.5%;align-items:center;background:linear-gradient(165deg,#2b2d32,#17191d 55%,#101215);border:1px solid #05060a;border-radius:26px 26px 22px 22px;padding:14px 16px 24px 14px;box-shadow:0 10px 30px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.07),inset 0 0 0 3px #0c0d10;position:relative}
+#gps .g-scr{flex:1 1 auto;min-width:0;background:#000;border:7px solid #07080a;border-radius:8px;box-shadow:inset 0 0 0 1px #2a3036,0 0 0 2px #23262b;align-self:center}
 #gps .g-cv{width:100%;height:auto;aspect-ratio:4/3;display:block;background:#000;touch-action:manipulation}
-#gps .g-brand{position:absolute;left:24px;bottom:2px;font:600 10px/14px var(--font);letter-spacing:.12em;color:#7d8793;text-transform:uppercase}
-#gps .g-pad{flex:0 0 min(30%,172px);display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:min-content;gap:8px;align-content:start;padding-top:2px}
-#gps .g-k{font:700 11px/1.15 var(--font);letter-spacing:.04em;color:#e8edf2;background:linear-gradient(#4a525b,#30363d);border:1px solid #14181c;border-radius:9px;padding:9px 4px;cursor:pointer;box-shadow:0 2px 0 #0b0d10,inset 0 1px 0 rgba(255,255,255,.15);user-select:none;-webkit-user-select:none;touch-action:none;min-height:34px}
-#gps .g-k.dn,#gps .g-k:active{transform:translateY(2px);box-shadow:0 0 0 #0b0d10;filter:brightness(.85)}
-#gps .g-pw{grid-column:1/3;background:linear-gradient(#a82a2a,#7a1a1a);min-height:30px;padding:6px}
-#gps .g-dto{grid-column:1/3}
-#gps .g-rock{grid-column:1/3;display:grid;grid-template-columns:1fr 1.15fr 1fr;grid-template-rows:34px 46px 34px;gap:3px;margin:6px 0;padding:6px;background:#15191d;border-radius:50%/40%;border:1px solid #0c0e10}
-#gps .g-r{padding:0;font-size:14px;border-radius:8px}
-#gps .g-r.u{grid-area:1/2}#gps .g-r.d{grid-area:3/2}#gps .g-r.l{grid-area:2/1}#gps .g-r.r{grid-area:2/3}
-#gps .g-ent{grid-area:2/2;padding:2px;border-radius:50%;font-size:10px;background:linear-gradient(#5b646e,#383f47)}#gps .g-ent small{font-size:8px;opacity:.8}
+#gps .g-brand{position:absolute;left:24px;bottom:4px;font:600 10px/14px var(--font);letter-spacing:.12em;color:#7d8793;text-transform:uppercase}
+#gps .g-pad{flex:0 0 auto;width:clamp(160px,30%,290px);aspect-ratio:462/878;position:relative;container-type:inline-size;align-self:center;user-select:none;-webkit-user-select:none}
+#gps .g-k{position:absolute;aspect-ratio:1;border:0;border-radius:50%;padding:0;margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;cursor:pointer;color:#f4f4f2;font:italic 800 5.6cqw/1.05 Arial,Helvetica,sans-serif;letter-spacing:.01em;background:radial-gradient(circle at 36% 28%,#44474e 0,#1f2125 42%,#0c0d0f 100%);box-shadow:0 1cqw 1.8cqw rgba(0,0,0,.75),inset 0 .5cqw .8cqw rgba(255,255,255,.14),inset 0 -1cqw 1.4cqw rgba(0,0,0,.65);user-select:none;-webkit-user-select:none;touch-action:none}
+#gps .g-k small{font-size:.66em;font-weight:800;display:block;margin-top:.1em}
+#gps .g-k.dn,#gps .g-k:active{transform:translateY(.7cqw) scale(.965);filter:brightness(.78);box-shadow:0 .2cqw .5cqw rgba(0,0,0,.8),inset 0 .5cqw 1cqw rgba(0,0,0,.6)}
+#gps .g-out{left:71.43%;top:8.54%;width:12.99%;font-size:4.7cqw}
+#gps .g-in{left:71.86%;top:23.35%;width:12.99%;font-size:4.7cqw}
+#gps .g-page{left:32.90%;top:16.29%;width:19.48%}
+#gps .g-quit{left:14.29%;top:34.05%;width:19.05%}
+#gps .g-ent{left:13.42%;top:54.56%;width:20.78%;font-size:4.7cqw}
+#gps .g-menu{left:31.17%;top:71.64%;width:20.78%}
+#gps .g-nrst{left:67.53%;top:74.83%;width:21.65%;font-size:4.3cqw}
+#gps .g-pw{left:15.15%;top:86.22%;width:17.32%}
+#gps .g-dto{left:46.97%;top:85.99%;width:17.32%}
+#gps .g-ic{width:58%;height:auto;display:block}#gps .g-dto .g-ic{width:74%}
+#gps .g-ridge{position:absolute;left:74.24%;top:14.24%;width:6.06%;height:10.82%;border-radius:2cqw;background:linear-gradient(90deg,#16171a,#3a3c42 45%,#17181b);box-shadow:inset 0 0 .8cqw #000;pointer-events:none}
+#gps .g-rock{position:absolute;left:45.45%;top:36.45%;width:48.48%;aspect-ratio:1;border-radius:50%;overflow:hidden;background:radial-gradient(circle at 40% 30%,#1b1d21,#0b0c0e 70%);box-shadow:0 1cqw 2.2cqw rgba(0,0,0,.75),inset 0 0 0 1.1cqw #2a2c31,inset 0 0 0 1.6cqw #08090b,inset 0 0 3cqw rgba(0,0,0,.9)}
+#gps .g-r{position:absolute;inset:0;border:0;padding:0;margin:0;background:transparent;cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent}
+#gps .g-r.u{clip-path:polygon(0 0,100% 0,50% 50%)}#gps .g-r.d{clip-path:polygon(0 100%,100% 100%,50% 50%)}#gps .g-r.l{clip-path:polygon(0 0,50% 50%,0 100%)}#gps .g-r.r{clip-path:polygon(100% 0,100% 100%,50% 50%)}
+#gps .g-r::after{content:'';position:absolute;background:#e9e7cf}
+#gps .g-r.u::after{left:35%;top:10.5%;width:30%;height:13%;clip-path:polygon(50% 0,100% 100%,0 100%)}
+#gps .g-r.d::after{left:35%;bottom:10.5%;width:30%;height:13%;clip-path:polygon(0 0,100% 0,50% 100%)}
+#gps .g-r.l::after{top:35%;left:9.5%;width:13%;height:30%;clip-path:polygon(0 50%,100% 0,100% 100%)}
+#gps .g-r.r::after{top:35%;right:9.5%;width:13%;height:30%;clip-path:polygon(100% 50%,0 0,0 100%)}
+#gps .g-r.dn,#gps .g-r:active{background:rgba(255,255,255,.07)}#gps .g-r.dn::after,#gps .g-r:active::after{filter:brightness(.7)}
 #gps .g-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 2px 0}
 #gps .g-lab{font-size:12px;color:var(--mute);margin-right:2px}
 #gps .g-sb{font:600 12px var(--font);color:var(--ink);background:var(--panel2);border:1px solid var(--line2);border-radius:7px;padding:5px 10px;cursor:pointer}
@@ -2858,7 +2872,7 @@ html[data-theme="day"] #gps .g-dev{filter:invert(1) hue-rotate(180deg)}
 #gps .g-steps em{display:block;font-weight:400;font-style:normal;color:var(--amber);font-size:12px;margin-top:2px}
 #gps .g-fin{margin:10px 0 4px;padding:8px 10px;border-radius:8px;background:#123a24;color:#9ff0bb;font-weight:700}
 #gps .g-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
-@media (max-width:760px){#gps .g-dev{flex-direction:column}#gps .g-pad{flex:none;grid-template-columns:repeat(4,1fr)}#gps .g-pw,#gps .g-dto,#gps .g-rock{grid-column:1/-1}#gps .g-brand{display:none}}
+@media (max-width:760px){#gps .g-dev{flex-direction:column;gap:14px;padding-bottom:18px}#gps .g-pad{width:min(76%,270px)}#gps .g-brand{display:none}}
 
 html[data-frm="1"] #cw,html[data-frm="1"] #ifr,html[data-frm="1"] #wb,html[data-frm="1"] #brf,html[data-frm="1"] #mcd{display:none}
 html[data-frm="1"] body{background:radial-gradient(1400px 800px at 15% -10%,#12283f 0%,#0a1520 55%,#060b12 100%)}
@@ -37815,7 +37829,7 @@ const KEYMAP = { ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight
 const HOLDABLE = { ENTER: 1, DTO: 1, PAGE: 1, POWER: 1 }, REPEAT = { UP: 1, DOWN: 1, LEFT: 1, RIGHT: 1, IN: 1, OUT: 1 };
 function el(tag, attrs, kids) { const e = document.createElement(tag); for (const k in (attrs || {})) { if (k === 'class') e.className = attrs[k]; else if (k === 'text') e.textContent = attrs[k]; else if (k.startsWith('on')) e.addEventListener(k.slice(2), attrs[k]); else e.setAttribute(k, attrs[k]); } (kids || []).forEach(x => e.append(x)); return e; }
 const KEYDEF = [   // [id, label, css area]
-  ['POWER', 'POWER', 'pw'], ['IN', 'IN', 'in'], ['OUT', 'OUT', 'out'], ['PAGE', 'PAGE', 'page'], ['QUIT', 'QUIT', 'quit'], ['MENU', 'MENU', 'menu'], ['NRST', 'NRST<br>FIND', 'nrst'], ['DTO', 'DIRECT<br>TO', 'dto']
+  ['POWER', '<svg class="g-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8.5M7.1 6.6a8 8 0 1 0 9.8 0" fill="none" stroke="#e5352f" stroke-width="2.6" stroke-linecap="round"/></svg>', 'pw'], ['IN', 'IN', 'in'], ['OUT', 'OUT', 'out'], ['PAGE', 'PAGE', 'page'], ['QUIT', 'QUIT', 'quit'], ['MENU', 'MENU', 'menu'], ['NRST', 'NRST<small>FIND</small>', 'nrst'], ['DTO', '<svg class="g-ic" viewBox="0 0 40 24" aria-hidden="true"><path d="M4 4.5h8.5a7.5 7.5 0 0 1 0 15H4z" fill="none" stroke="#f4f4f2" stroke-width="2.4" stroke-linejoin="round"/><path d="M13 12h14" stroke="#f4f4f2" stroke-width="2.4"/><path d="M26 6l11 6-11 6z" fill="#f4f4f2"/></svg>', 'dto'], ['ENTER', 'ENTER<small>MARK</small>', 'ent']
 ];
 function bindKey(btn, k) {
   let tm = 0, held = false, rep = 0;
@@ -37839,9 +37853,8 @@ GPS.key = function (ev) {      // keyboard
 };
 function buildSkin(host) {
   const cv = el('canvas', { class: 'g-cv', width: W * SC, height: H * SC, 'aria-label': 'GPSMAP 296 screen' }); UI.c = cv; UI.x = cv.getContext('2d'); cv.addEventListener('pointerdown', canvasTap);
-  const rock = el('div', { class: 'g-rock' }); [['UP', 'u', '▲'], ['DOWN', 'd', '▼'], ['LEFT', 'l', '◀'], ['RIGHT', 'r', '▶']].forEach(([k, c, t]) => { const b = el('button', { class: 'g-k g-r ' + c, type: 'button', 'aria-label': k, text: t }); bindKey(b, k); rock.append(b); });
-  const ent = el('button', { class: 'g-k g-ent', type: 'button' }); ent.innerHTML = 'ENTER<br><small>MARK</small>'; bindKey(ent, 'ENTER'); rock.append(ent);
-  const pad = el('div', { class: 'g-pad' }); KEYDEF.forEach(([k, lab, a]) => { const b = el('button', { class: 'g-k g-' + a, type: 'button', 'aria-label': k }); b.innerHTML = lab; bindKey(b, k); pad.append(b); }); pad.append(rock);
+  const rock = el('div', { class: 'g-rock' }); [['UP', 'u'], ['DOWN', 'd'], ['LEFT', 'l'], ['RIGHT', 'r']].forEach(([k, c]) => { const b = el('button', { class: 'g-r ' + c, type: 'button', 'aria-label': k }); bindKey(b, k); rock.append(b); });
+  const pad = el('div', { class: 'g-pad' }); pad.append(el('div', { class: 'g-ridge' })); KEYDEF.forEach(([k, lab, a]) => { const b = el('button', { class: 'g-k g-' + a, type: 'button', 'aria-label': k }); b.innerHTML = lab; bindKey(b, k); pad.append(b); }); pad.append(rock);
   const dev = el('div', { class: 'g-dev' }, [el('div', { class: 'g-scr' }, [cv]), pad, el('div', { class: 'g-brand', text: 'GPSMAP 296 · training model' })]);
   const warpB = [1, 2, 4, 8].map(w => { const b = el('button', { type: 'button', class: 'g-sb' + (w === 1 ? ' on' : ''), text: w + '×', onclick: () => { GPS.warp = w; S.warp = w; host.querySelectorAll('.g-sb').forEach(x => x.classList.toggle('on', x === b)); } }); return b; });
   const bar = el('div', { class: 'g-bar' }, [el('span', { class: 'g-lab', text: 'ความเร็วเวลาจำลอง' })].concat(warpB, [

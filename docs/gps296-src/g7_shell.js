@@ -104,7 +104,7 @@ const KEYMAP = { ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight
 const HOLDABLE = { ENTER: 1, DTO: 1, PAGE: 1, POWER: 1 }, REPEAT = { UP: 1, DOWN: 1, LEFT: 1, RIGHT: 1, IN: 1, OUT: 1 };
 function el(tag, attrs, kids) { const e = document.createElement(tag); for (const k in (attrs || {})) { if (k === 'class') e.className = attrs[k]; else if (k === 'text') e.textContent = attrs[k]; else if (k.startsWith('on')) e.addEventListener(k.slice(2), attrs[k]); else e.setAttribute(k, attrs[k]); } (kids || []).forEach(x => e.append(x)); return e; }
 const KEYDEF = [   // [id, label, css area]
-  ['POWER', 'POWER', 'pw'], ['IN', 'IN', 'in'], ['OUT', 'OUT', 'out'], ['PAGE', 'PAGE', 'page'], ['QUIT', 'QUIT', 'quit'], ['MENU', 'MENU', 'menu'], ['NRST', 'NRST<br>FIND', 'nrst'], ['DTO', 'DIRECT<br>TO', 'dto']
+  ['POWER', '<svg class="g-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8.5M7.1 6.6a8 8 0 1 0 9.8 0" fill="none" stroke="#e5352f" stroke-width="2.6" stroke-linecap="round"/></svg>', 'pw'], ['IN', 'IN', 'in'], ['OUT', 'OUT', 'out'], ['PAGE', 'PAGE', 'page'], ['QUIT', 'QUIT', 'quit'], ['MENU', 'MENU', 'menu'], ['NRST', 'NRST<small>FIND</small>', 'nrst'], ['DTO', '<svg class="g-ic" viewBox="0 0 40 24" aria-hidden="true"><path d="M4 4.5h8.5a7.5 7.5 0 0 1 0 15H4z" fill="none" stroke="#f4f4f2" stroke-width="2.4" stroke-linejoin="round"/><path d="M13 12h14" stroke="#f4f4f2" stroke-width="2.4"/><path d="M26 6l11 6-11 6z" fill="#f4f4f2"/></svg>', 'dto'], ['ENTER', 'ENTER<small>MARK</small>', 'ent']
 ];
 function bindKey(btn, k) {
   let tm = 0, held = false, rep = 0;
@@ -128,9 +128,8 @@ GPS.key = function (ev) {      // keyboard
 };
 function buildSkin(host) {
   const cv = el('canvas', { class: 'g-cv', width: W * SC, height: H * SC, 'aria-label': 'GPSMAP 296 screen' }); UI.c = cv; UI.x = cv.getContext('2d'); cv.addEventListener('pointerdown', canvasTap);
-  const rock = el('div', { class: 'g-rock' }); [['UP', 'u', '▲'], ['DOWN', 'd', '▼'], ['LEFT', 'l', '◀'], ['RIGHT', 'r', '▶']].forEach(([k, c, t]) => { const b = el('button', { class: 'g-k g-r ' + c, type: 'button', 'aria-label': k, text: t }); bindKey(b, k); rock.append(b); });
-  const ent = el('button', { class: 'g-k g-ent', type: 'button' }); ent.innerHTML = 'ENTER<br><small>MARK</small>'; bindKey(ent, 'ENTER'); rock.append(ent);
-  const pad = el('div', { class: 'g-pad' }); KEYDEF.forEach(([k, lab, a]) => { const b = el('button', { class: 'g-k g-' + a, type: 'button', 'aria-label': k }); b.innerHTML = lab; bindKey(b, k); pad.append(b); }); pad.append(rock);
+  const rock = el('div', { class: 'g-rock' }); [['UP', 'u'], ['DOWN', 'd'], ['LEFT', 'l'], ['RIGHT', 'r']].forEach(([k, c]) => { const b = el('button', { class: 'g-r ' + c, type: 'button', 'aria-label': k }); bindKey(b, k); rock.append(b); });
+  const pad = el('div', { class: 'g-pad' }); pad.append(el('div', { class: 'g-ridge' })); KEYDEF.forEach(([k, lab, a]) => { const b = el('button', { class: 'g-k g-' + a, type: 'button', 'aria-label': k }); b.innerHTML = lab; bindKey(b, k); pad.append(b); }); pad.append(rock);
   const dev = el('div', { class: 'g-dev' }, [el('div', { class: 'g-scr' }, [cv]), pad, el('div', { class: 'g-brand', text: 'GPSMAP 296 · training model' })]);
   const warpB = [1, 2, 4, 8].map(w => { const b = el('button', { type: 'button', class: 'g-sb' + (w === 1 ? ' on' : ''), text: w + '×', onclick: () => { GPS.warp = w; S.warp = w; host.querySelectorAll('.g-sb').forEach(x => x.classList.toggle('on', x === b)); } }); return b; });
   const bar = el('div', { class: 'g-bar' }, [el('span', { class: 'g-lab', text: 'ความเร็วเวลาจำลอง' })].concat(warpB, [
