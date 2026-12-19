@@ -35121,7 +35121,9 @@ const MC = (function () {
     g += ctrTxt;                                                      // zone labels on top of the route line
     /* airfield boxes (laid out before the labels so the leg labels can avoid them) */
     const col = { blue: '#1f4fa8', green: '#4b7a2a', orange: '#e07b24', grey: '#555', purple: '#7e22ce' }, boxes = [], firstL = apts[0] && apts[0].c, lastL = apts.length > 1 ? apts[apts.length - 1].c : '';
-    const addBox = (id, title, ls, color, anchor, extra) => { const w = Math.max(title.length * 1.05, ...ls.map(l => l.length)) * fs * 0.56 + 16, h = (ls.length + 1) * lh + 12; boxes.push(Object.assign({ id, title, ls, color, anchor, w, h }, extra || {})); };
+    const mctx = (() => { try { return document.createElement('canvas').getContext('2d'); } catch (e) { return null; } })();
+    const txW = (t, size, bold) => { if (mctx) { mctx.font = (bold ? '700 ' : '') + size + 'px Arial,Helvetica,sans-serif'; return mctx.measureText(t).width; } return t.length * size * (bold ? 0.75 : 0.62); };   // measured width, so no line runs over the frame
+    const addBox = (id, title, ls, color, anchor, extra) => { const w = Math.max(txW(title, fs + 1, 1), ...ls.map(l => txW(l, fs))) * 1.03 + 22, h = (ls.length + 1) * lh + 12; boxes.push(Object.assign({ id, title, ls, color, anchor, w, h }, extra || {})); };
     apts.forEach(a => {
       const b = m.boxes[a.c] || {}; if (b.off) return; const ls = b.txt != null && String(b.txt).trim() !== '' ? String(b.txt).split('\n') : (AP[a.c] ? AP[a.c].f.map(f => (f[0] === 'PATT' ? '*TRAF. PATT.' : f[0]) + ': ' + f[1]) : []);
       if (!AP[a.c] && !ls.length) return;
