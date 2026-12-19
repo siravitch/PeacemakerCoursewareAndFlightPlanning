@@ -34984,6 +34984,24 @@ const MC = (function () {
   } };
 
   /* ---- the route points: Navigation waypoints, or typed ---- */
+  /* airfields whose TMA / control zone the route flies through (not counting airfields that are route points themselves) — the pilot has to contact their approach; in order of first entry */
+  function inZone(q, z, depth) {
+    let inn;
+    if (z.c && z.r) inn = distNm(q, { lat: z.c[0], lon: z.c[1] }) <= z.r;
+    else { inn = false; const pp = z.p; for (let i = 0, j = pp.length - 1; i < pp.length; j = i++) if ((pp[i][0] > q.lat) !== (pp[j][0] > q.lat) && q.lon < (pp[j][1] - pp[i][1]) * (q.lat - pp[i][0]) / (pp[j][0] - pp[i][0]) + pp[i][1]) inn = !inn; }
+    if (inn && z.ex && !(depth > 0)) for (const k of (Array.isArray(z.ex) ? z.ex : [z.ex])) { const e = typeof k === 'string' && k.charAt(1) === ':' ? (k.charAt(0) === 'T' ? TM.z[k.slice(2)] : CZ.z[k.slice(2)]) : null; if (e && inZone(q, e, 1)) return false; }
+    return inn;
+  }
+  function crossedAirfields(pts, m) {
+    const AP0 = DIR.apt || {}, out = [], seen = new Set(); pts = pts.filter(p => p.ok); if (pts.length < 2 || (m.tma === false && m.ctr === false)) return out;
+    const smp = []; for (let i = 0; i + 1 < pts.length; i++) { const a = pts[i], b = pts[i + 1], n = Math.max(1, Math.ceil(distNm(a, b) / 0.5)); for (let k = 0; k <= n; k++) smp.push({ lat: a.lat + (b.lat - a.lat) * k / n, lon: a.lon + (b.lon - a.lon) * k / n }); }
+    const onRoute = new Set(pts.filter(p => p.c).map(p => p.c)), zs = [];
+    if (m.tma !== false) Object.keys(TM.z).forEach(c => zs.push([c, TM.z[c]]));
+    if (m.ctr !== false) Object.keys(CZ.z).forEach(c => zs.push([c, CZ.z[c]]));
+    const first = {}; zs.forEach(([c, z]) => { if (onRoute.has(c) || !AP0[c]) return; const t = smp.findIndex(q => inZone(q, z, 0)); if (t >= 0 && (first[c] == null || t < first[c])) first[c] = t; });
+    Object.keys(first).sort((a, b) => first[a] - first[b]).forEach(c => { if (!seen.has(c)) { seen.add(c); out.push(c); } }); return out;
+  }
+  const CROSS_LBL = ['ATIS', 'APP', 'DEP', 'ARR'], crossLines = c => { const f = (AP[c] && AP[c].f) || [], k = f.filter(x => CROSS_LBL.indexOf(x[0]) >= 0); return (k.length ? k : f).map(x => x[0] + ': ' + x[1]); };
   /* what a Navigation point is, from the name the picker gives it ("NAME (ICAO)"): the airfield itself, a VFR reporting point (also the points of a VFR ENTRY / EXIT procedure), an instrument-approach point (IAF/IF/FAF/MAPt, DME-arc and missed-approach points), or anything else */
   const IAP_RE = /^(VOR|NDB|ILS|RNP|LOC|RNAV)\b[^·]*RWY/i;
   function pointKind(name) {
@@ -35102,12 +35120,17 @@ const MC = (function () {
     if (pts.length > 1) { const d = 'M' + xy.map(q => q.x.toFixed(1) + ' ' + q.y.toFixed(1)).join('L'); g += '<path d="' + d + '" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" stroke-opacity=".85"/><path d="' + d + '" fill="none" stroke="#d63fd6" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>'; }
     g += ctrTxt;                                                      // zone labels on top of the route line
     /* airfield boxes (laid out before the labels so the leg labels can avoid them) */
-    const col = { blue: '#1f4fa8', green: '#4b7a2a', orange: '#e07b24', grey: '#555' }, boxes = [], firstL = apts[0] && apts[0].c, lastL = apts.length > 1 ? apts[apts.length - 1].c : '';
+    const col = { blue: '#1f4fa8', green: '#4b7a2a', orange: '#e07b24', grey: '#555', purple: '#7e22ce' }, boxes = [], firstL = apts[0] && apts[0].c, lastL = apts.length > 1 ? apts[apts.length - 1].c : '';
     const addBox = (id, title, ls, color, anchor, extra) => { const w = Math.max(title.length * 1.05, ...ls.map(l => l.length)) * fs * 0.56 + 16, h = (ls.length + 1) * lh + 12; boxes.push(Object.assign({ id, title, ls, color, anchor, w, h }, extra || {})); };
     apts.forEach(a => {
       const b = m.boxes[a.c] || {}; if (b.off) return; const ls = b.txt != null && String(b.txt).trim() !== '' ? String(b.txt).split('\n') : (AP[a.c] ? AP[a.c].f.map(f => (f[0] === 'PATT' ? '*TRAF. PATT.' : f[0]) + ': ' + f[1]) : []);
       if (!AP[a.c] && !ls.length) return;
       addBox(a.c, (AP[a.c] ? AP[a.c].n : a.c) + ' / ' + a.c, ls, col[b.col] || (a.c === firstL || a.c === lastL ? col.blue : col.green), P(a.lat, a.lon), { fx: b.fx, fy: b.fy });
+    });
+    crossedAirfields(pts, m).forEach(c => {                          // airfields whose TMA / CTR the route crosses: approach frequencies, box in purple
+      const b = m.boxes[c] || {}; if (b.off) return; const ls = b.txt != null && String(b.txt).trim() !== '' ? String(b.txt).split('\n') : crossLines(c); if (!ls.length) return;
+      const kk = K[c], z = TM.z[c] || CZ.z[c], ll = kk ? { lat: kk[0], lon: kk[1] } : z && z.c ? { lat: z.c[0], lon: z.c[1] } : null; if (!ll) return;
+      addBox(c, AP[c].n + ' / ' + c, ls, col[b.col] || col.purple, P(ll.lat, ll.lon), { fx: b.fx, fy: b.fy, crossed: 1 });
     });
     (m.custom || []).forEach((c, i) => { if (c.off) return; const ls = String(c.txt || '').split('\n').filter(l => l.trim() !== ''); const q = fin(num(c.fx)) ? null : null; addBox('c' + i, c.t || 'NOTE', ls, col[c.col] || col.orange, null, { fx: c.fx, fy: c.fy, custom: i }); });
     /* placement: user position (dragged) wins; the rest greedy — least overlap with placed boxes, markers and the route */
@@ -35190,7 +35213,7 @@ const MC = (function () {
     g += '</g><rect x=".75" y=".75" width="' + (W - 1.5) + '" height="' + (H - 1.5) + '" fill="none" stroke="#111" stroke-width="1.5"/></svg>';
     return { html: g, W, H, rot90, boxes: boxes.map(b => ({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h })), pts, title, tiles: base !== 'none' };
   }
-  MC.mm = { build, points, parseLL, knownAll, distNm, brg, autoTitle };
+  MC.mm = { build, points, parseLL, knownAll, distNm, brg, autoTitle, crossedAirfields, crossLines };
 }());
 
 ;
@@ -35435,8 +35458,9 @@ const MC = (function () {
         h('div', { class: 'mcd-row' }, add, btn('＋ จุดทั่วไป (กรอกพิกัด)', () => { m.pts.push({ c: '', name: '', lat: '', lon: '' }); save(); rebuild(); })), note('พิกัดสนามที่รู้ในแอป: ' + Object.keys(K).length + ' สนาม (จากไฟล์ KML ของฝูง + จุดตั้งต้น + จุดที่เพิ่มในแผนที่) · สนามอื่นต้องกรอก lat / lon เอง — แอปไม่เดาพิกัดให้')];
     }
     const codes = []; pts.forEach(q => { if (q.c && AP[q.c] && codes.indexOf(q.c) < 0) codes.push(q.c); });
-    const bx = codes.map(c => { const b = m.boxes[c] = m.boxes[c] || {}, auto = AP[c].f.map(f => (f[0] === 'PATT' ? '*TRAF. PATT.' : f[0]) + ': ' + f[1]).join('\n'); const ta = noKeys(h('textarea', { class: 'mcd-in', rows: 5 })); ta.value = b.txt != null ? b.txt : auto; ta.oninput = () => { b.txt = ta.value; save(); refresh(); };
-      return h('details', { class: 'mcd-sub' }, h('summary', null, c + ' · ' + AP[c].n + (b.off ? ' (ซ่อน)' : '')), chk(b, 'off', 'ซ่อนกล่องนี้', () => { save(); rebuild(); }), fld('สีกรอบ', sel(b, 'col', [['', 'อัตโนมัติ'], ['blue', 'น้ำเงิน'], ['green', 'เขียว'], ['orange', 'ส้ม'], ['grey', 'เทา']])), fld('ข้อความ (ลบ/แก้บรรทัดได้)', ta), h('div', { class: 'mcd-row' }, btn('คืนข้อความตั้งต้น', () => { delete b.txt; save(); rebuild(); }, 'ghost'), btn('จัดตำแหน่งอัตโนมัติใหม่', () => { delete b.fx; delete b.fy; save(); drawPreview(); }, 'ghost'))); });
+    const nOn = codes.length, crossed = MC.mm.crossedAirfields(pts, m); crossed.forEach(c => { if (AP[c] && codes.indexOf(c) < 0) codes.push(c); });
+    const bx = codes.map((c, ci) => { const b = m.boxes[c] = m.boxes[c] || {}, isX = ci >= nOn, auto = isX ? MC.mm.crossLines(c).join('\n') : AP[c].f.map(f => (f[0] === 'PATT' ? '*TRAF. PATT.' : f[0]) + ': ' + f[1]).join('\n'); const ta = noKeys(h('textarea', { class: 'mcd-in', rows: 5 })); ta.value = b.txt != null ? b.txt : auto; ta.oninput = () => { b.txt = ta.value; save(); refresh(); };
+      return h('details', { class: 'mcd-sub' }, h('summary', null, c + ' · ' + AP[c].n + (isX ? ' · เส้นทางผ่าน TMA/CTR (ความถี่ approach)' : '') + (b.off ? ' (ซ่อน)' : '')), chk(b, 'off', 'ซ่อนกล่องนี้', () => { save(); rebuild(); }), fld('สีกรอบ', sel(b, 'col', [['', 'อัตโนมัติ'], ['blue', 'น้ำเงิน'], ['green', 'เขียว'], ['purple', 'ม่วง'], ['orange', 'ส้ม'], ['grey', 'เทา']])), fld('ข้อความ (ลบ/แก้บรรทัดได้)', ta), h('div', { class: 'mcd-row' }, btn('คืนข้อความตั้งต้น', () => { delete b.txt; save(); rebuild(); }, 'ghost'), btn('จัดตำแหน่งอัตโนมัติใหม่', () => { delete b.fx; delete b.fy; save(); drawPreview(); }, 'ghost'))); });
     const cu = m.custom.map((c, i) => h('details', { class: 'mcd-sub', open: '' }, h('summary', null, c.t || 'กล่องพิเศษ ' + (i + 1)), fld('หัวข้อ', tin(c, 't', 'OSCAR / FOCAL')), fld('ข้อความ', tar(c, 'txt', 3, '127.0 / 331.3')), fld('สีกรอบ', sel(c, 'col', [['orange', 'ส้ม'], ['blue', 'น้ำเงิน'], ['green', 'เขียว'], ['grey', 'เทา']])), h('div', { class: 'mcd-row' }, btn('ลบ', () => { m.custom.splice(i, 1); save(); rebuild(); }, 'ghost'), btn('จัดตำแหน่งใหม่', () => { delete c.fx; delete c.fy; save(); drawPreview(); }, 'ghost'))));
     p.append(
       sec('1 · จุดเส้นทาง', [src, list, dl]),
@@ -35452,7 +35476,7 @@ const MC = (function () {
         chk({ get v() { return m.turns != null ? !!m.turns : m.src !== 'auto'; }, set v(x) { m.turns = x; } }, 'v', 'แสดงจุดเลี้ยว + ป้ายทิศ/ระยะทุกช่วง (ปิด = เส้นทางกับสนามเท่านั้น, ระยะรวมระหว่างสนาม)', () => { save(); drawPreview(); }),
         note('ทิศ/ระยะบนเส้นคำนวณจากพิกัดจุดต่อจุด (วงกลมใหญ่) ไม่ใช่จากลม · ถ้าเลือก Magnetic ต้องใส่ Mag var เอง (Navigation มีช่องเดียวกัน)')
       ]),
-      sec('3 · กล่องข้อมูลสนาม (จากไดเรกทอรี AIP ' + (DIR.airac ? DIR.airac.amdt : '') + ')', [note(codes.length ? 'ลากกล่องในตัวอย่างเพื่อย้าย · แก้ข้อความ/สี/ซ่อนได้ทีละสนาม' : 'ยังไม่มีสนามบนเส้นทาง — เพิ่มจุดสนาม (รหัส ICAO) ก่อน')].concat(bx)),
+      sec('3 · กล่องข้อมูลสนาม (จากไดเรกทอรี AIP ' + (DIR.airac ? DIR.airac.amdt : '') + ')', [note(codes.length ? 'ลากกล่องในตัวอย่างเพื่อย้าย · แก้ข้อความ/สี/ซ่อนได้ทีละสนาม · กล่องสีม่วง = สนามที่เส้นทางบินผ่าน TMA/CTR (แสดง ATIS/APP/DEP/ARR สำหรับติดต่อ approach)' : 'ยังไม่มีสนามบนเส้นทาง — เพิ่มจุดสนาม (รหัส ICAO) ก่อน')].concat(bx)),
       sec('4 · กล่องพิเศษ (เช่น OSCAR / FOCAL)', cu.concat([h('div', { class: 'mcd-row' }, btn('＋ กล่องพิเศษ', () => { m.custom.push({ t: '', txt: '', col: 'orange' }); save(); rebuild(); }), (DIR.special || []).map(q => btn('＋ ' + q.t, () => { m.custom.push({ t: q.t, txt: q.l.join('\n'), col: 'orange' }); save(); rebuild(); })))])),
       sec('5 · พิมพ์', [chk({ get v() { return sheetView; }, set v(x) { sheetView = x; } }, 'v', 'ดูตัวอย่างเป็นหน้ากระดาษ (A4 แนวนอน) แทนมุมมองแก้ไข', () => { drawPreview(); }), note('พิมพ์กระดาษ A4 แนวนอน Scale 100 % เหมือน Mission Card · 2 ใบต่อแผ่น (ซ้าย–ขวา) ตัดตามเส้นประกลาง · เครื่องหมายเจาะรูและเส้นตัดใช้ตัวเลือกเดียวกับหัวข้อ 6 ของแท็บ Mission Card · ภาพพื้นหลังโหลดจาก Esri ตอนพิมพ์ (ต้องต่อเน็ต) — ถ้าอยากพิมพ์ออฟไลน์ให้เลือก “แผนที่วาด”')]));
   }
