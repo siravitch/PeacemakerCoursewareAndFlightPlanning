@@ -35002,6 +35002,40 @@ const MC = (function () {
     Object.keys(first).sort((a, b) => first[a] - first[b]).forEach(c => { if (!seen.has(c)) { seen.add(c); out.push(c); } }); return out;
   }
   const crossLines = c => ((AP[c] && AP[c].f) || []).map(f => (f[0] === 'PATT' ? '*TRAF. PATT.' : f[0]) + ': ' + f[1]);   // full data, as for the departure / destination: the airfield may be needed for an emergency landing
+  /* GCI control areas FOCAL / OSCAR / BIG SHELL — AIP ENR 1.2 para 12.2 ("VFR flights outside controlled airspace"): call signs and responsible areas; all three on 127.0 / 331.3 MHz.
+     A pair of numbers = a corner; 'B' = "along the nation border" from the corner before to the corner after (taken from the embedded Thailand outline). Corners: lat, lon in decimal degrees. */
+  const GCI_FREQ = '127.0 / 331.3', GCI = {
+    'FOCAL': [[14.95, 98.25], 'B', [16.5, 104.75], [16.0, 101.5]],
+    'OSCAR': [[14.95, 98.25], 'B', [11.0, 99.0833], [11.0, 102.6667], [11.6167, 102.9167], 'B', [16.5, 104.75], [16.0, 101.5]],
+    'BIG SHELL': [[11.0, 99.0833], [11.0, 102.6667], [10.0, 102.25], [7.0, 103.0], [6.25, 102.0833], 'B', [6.4167, 100.0], [6.3, 99.1], [7.25, 98.0], [10.0, 96.5], [10.0, 98.5833], 'B']
+  }, GCI_CACHE = {};
+  function gciPoly(name) {
+    if (GCI_CACHE[name]) return GCI_CACHE[name];
+    const def = GCI[name]; let ring = null;
+    try { const T = window.THA_MAP, c = T && (T.land || []).find(x => x.n === 'Thailand'); if (c && c.r && c.r[0]) { const a = c.r[0]; ring = []; let x = 0, y = 0; for (let i = 0; i < a.length; i += 2) { x += a[i]; y += a[i + 1]; ring.push([y / 1000, x / 1000]); } } } catch (e) { ring = null; }
+    const near = q => { let bi = -1, bd = 1e9; ring.forEach((r, i) => { const d = Math.hypot(r[0] - q[0], (r[1] - q[1]) * Math.cos(q[0] * Math.PI / 180)); if (d < bd) { bd = d; bi = i; } }); return { i: bi, d: bd }; };
+    const walk = (a, b) => {                                         // the shorter way round the Thailand outline from corner a to corner b (null when a corner is not near the outline)
+      if (!ring) return null; const A = near(a), B = near(b); if (A.d > 0.3 || B.d > 0.3) return null;
+      const n = ring.length, f = [], r = []; let lf = 0, lr = 0;
+      for (let k = A.i; k !== B.i; k = (k + 1) % n) { f.push(ring[k]); } f.push(ring[B.i]);
+      for (let k = A.i; k !== B.i; k = (k - 1 + n) % n) { r.push(ring[k]); } r.push(ring[B.i]);
+      const len = q => { let t = 0; for (let k = 1; k < q.length; k++) t += Math.hypot(q[k][0] - q[k - 1][0], q[k][1] - q[k - 1][1]); return t; };
+      return len(f) <= len(r) ? f : r;
+    };
+    const out = []; def.forEach((t, i) => {
+      if (t !== 'B') { out.push(t); return; }
+      const a = def[i - 1], b = def[(i + 1) % def.length], w = walk(a, b); if (w) w.forEach(q => out.push(q));
+    });
+    return (GCI_CACHE[name] = out);
+  }
+  /* the GCI areas the route flies through, in order of first entry (ll = where it first enters) */
+  function gciAreas(pts, m) {
+    pts = pts.filter(p => p.ok); const out = []; if (pts.length < 2 || m.gci === false) return out;
+    const smp = []; for (let i = 0; i + 1 < pts.length; i++) { const a = pts[i], b = pts[i + 1], n = Math.max(1, Math.ceil(distNm(a, b) / 1)); for (let k = 0; k <= n; k++) smp.push({ lat: a.lat + (b.lat - a.lat) * k / n, lon: a.lon + (b.lon - a.lon) * k / n }); }
+    Object.keys(GCI).forEach(nm => { const poly = gciPoly(nm), t = smp.findIndex(q => inZone(q, { p: poly }, 0)); if (t >= 0) out.push({ n: nm, t, ll: smp[t] }); });
+    return out.sort((a, b) => a.t - b.t);
+  }
+  const gciLines = nm => ['FREQ: ' + GCI_FREQ, 'VFR outside controlled airspace', 'may contact · AIP ENR 1.2 §12'];
   /* what a Navigation point is, from the name the picker gives it ("NAME (ICAO)"): the airfield itself, a VFR reporting point (also the points of a VFR ENTRY / EXIT procedure), an instrument-approach point (IAF/IF/FAF/MAPt, DME-arc and missed-approach points), or anything else */
   const IAP_RE = /^(VOR|NDB|ILS|RNP|LOC|RNAV)\b[^·]*RWY/i;
   function pointKind(name) {
@@ -35084,6 +35118,7 @@ const MC = (function () {
     const mkZ = (kind, c, q) => geo({ c, kind, k: q.k, v: q.v, ex: q.ex || [], cir: q.c ? { lat: q.c[0], lon: q.c[1], r: q.r } : null, poly: q.p || null });
     const zones = [];
     ctrLabs.push({ x: W - 50, y: 50, w: 50, h: 76 }, { x: W - 175, y: H - 56, w: 175, h: 56 }, { x: W / 2 - 200, y: 6, w: 400, h: 50 });   // compass, scale bar, title: labels and boxes keep clear
+    if (m.gci !== false) Object.keys(GCI).forEach(c => zones.push(mkZ('GCI', c, { p: gciPoly(c), k: '', v: GCI_FREQ, ex: [] })));
     if (m.tma !== false) Object.keys(TM.z).forEach(c => zones.push(mkZ('TMA', c, TM.z[c])));
     if (m.ctr !== false) {
       Object.keys(CZ.z).forEach(c => { const q = CZ.z[c]; zones.push(mkZ('CTR', c, { c: q.c, r: q.r, p: q.p, k: q.k, v: q.v, ex: (Array.isArray(q.ex) ? q.ex : q.ex ? [q.ex] : []) })); });
@@ -35095,12 +35130,12 @@ const MC = (function () {
       const bb = zn.bb; if (bb.w < 10 || bb.x + bb.w < 0 || bb.x > W || bb.y + bb.h < 0 || bb.y > H) return;
       const onRoute = apts.some(a => a.c === zn.c) || pts.some(p => p.c === zn.c) || (zn.cir ? xy.some((q, i) => i + 1 < xy.length && segD(zn.q, q, xy[i + 1]) < zn.rp) : rsamp.some(q => inPoly(q, zn.ps)));
       if (!onRoute) return;
-      const tma = zn.kind === 'TMA', cc = zn.k === 'C' ? '#c026d3' : zn.k === 'D' ? '#1d4ed8' : '#475569';
-      const tx = zn.c + ' ' + zn.kind + ' ' + (zn.k ? zn.k + ' · ' : '') + (zn.cir ? zn.cir.r + 'NM · ' : '') + zn.v, tw = tx.length * fs * 0.64 + 8;
+      const tma = zn.kind === 'TMA' || zn.kind === 'GCI', cc = zn.kind === 'GCI' ? '#c2410c' : zn.k === 'C' ? '#c026d3' : zn.k === 'D' ? '#1d4ed8' : '#475569';
+      const tx = zn.kind === 'GCI' ? zn.c + ' CONTROL AREA · ' + zn.v : zn.c + ' ' + zn.kind + ' ' + (zn.k ? zn.k + ' · ' : '') + (zn.cir ? zn.cir.r + 'NM · ' : '') + zn.v, tw = tx.length * fs * 0.64 + 8;
       let gx = '', gclose = '';
       const exs = zn.ex.map(exZone).filter(Boolean);                  // zones cut out of this one (a mask: several holes may overlap)
-      if (exs.length) { const id = 'mmx' + ctrN + zn.kind.charAt(0) + zn.c; gx = '<mask id="' + id + '" maskUnits="userSpaceOnUse" x="-5000" y="-5000" width="12000" height="12000"><rect x="-5000" y="-5000" width="12000" height="12000" fill="#fff"/>' + exs.map(e => shapeOf(e, 'fill="#000"')).join('') + '</mask><g mask="url(#' + id + ')">'; gclose = '</g>'; }
-      g += gx + shapeOf(zn, 'fill="' + cc + '" fill-opacity="' + (tma ? '.035' : '.07') + '" stroke="#fff" stroke-opacity=".7" stroke-width="' + (tma ? '3.6' : '4.4') + '"') + shapeOf(zn, 'fill="none" stroke="' + cc + '" stroke-width="' + (tma ? '1.7' : zn.kind === 'CTR' ? '2.4' : '1.8') + '" stroke-dasharray="' + (tma ? '22 8' : zn.kind === 'CTR' ? '11 5' : '3 4') + '"') + gclose;
+      if (exs.length) { const id = 'mmx' + ctrN + zn.kind.charAt(0) + zn.c.replace(/\W/g, ''); gx = '<mask id="' + id + '" maskUnits="userSpaceOnUse" x="-5000" y="-5000" width="12000" height="12000"><rect x="-5000" y="-5000" width="12000" height="12000" fill="#fff"/>' + exs.map(e => shapeOf(e, 'fill="#000"')).join('') + '</mask><g mask="url(#' + id + ')">'; gclose = '</g>'; }
+      g += gx + shapeOf(zn, 'fill="' + cc + '" fill-opacity="' + (tma ? '.035' : '.07') + '" stroke="#fff" stroke-opacity=".7" stroke-width="' + (tma ? '3.6' : '4.4') + '"') + shapeOf(zn, 'fill="none" stroke="' + cc + '" stroke-width="' + (tma ? '1.7' : zn.kind === 'CTR' ? '2.4' : '1.8') + '" stroke-dasharray="' + (zn.kind === 'GCI' ? '2 7' : tma ? '22 8' : zn.kind === 'CTR' ? '11 5' : '3 4') + '"') + gclose;
       const cl = (x, lo, hi) => Math.max(lo, Math.min(hi, x)), hh2 = fs + 6;
       const cand = [[bb.x + bb.w / 2, bb.y - 5, 'middle'], [bb.x + bb.w / 2, bb.y + bb.h + fs + 4, 'middle'], [bb.x + bb.w + 6, bb.y + bb.h / 2 + fs / 3, 'start'], [bb.x - 6, bb.y + bb.h / 2 + fs / 3, 'end'], [bb.x + bb.w / 2, bb.y + fs + 10, 'middle'], [bb.x + bb.w / 2, bb.y + bb.h - 8, 'middle'], [bb.x + bb.w * 0.15, bb.y + bb.h * 0.5, 'start'], [bb.x + bb.w * 0.85, bb.y + bb.h * 0.5, 'end']].concat(zn.cir ? [0, 45, 90, 135, 180, 225, 270, 315].map(a => { const c0 = Math.cos(a * D2R), s0 = Math.sin(a * D2R); return [zn.q.x + c0 * (zn.rp + 6 * (c0 > 0.3 ? 1 : c0 < -0.3 ? -1 : 0)), zn.q.y + s0 * (zn.rp + 5) + (s0 > 0.3 ? fs : 0), c0 > 0.3 ? 'start' : c0 < -0.3 ? 'end' : 'middle']; }) : []).map(cd => [cl(cd[0], tw / 2 + 4, W - tw / 2 - 4), cl(cd[1], 78, H - 26), cd[2]]);
       let best = null; cand.forEach((cd, ci) => {
@@ -35113,8 +35148,8 @@ const MC = (function () {
         if (zn.cir ? Math.abs(Math.hypot(cd[0] - zn.q.x, cd[1] - zn.q.y) - zn.rp) > zn.rp * 1.1 + 12 && ci < 6 : false) sc += 80;     // keep the label near the zone's own edge
         if (!best || sc < best.sc) best = { sc, cd, r };
       });
-      ctrTxt += '<text x="' + best.cd[0].toFixed(1) + '" y="' + best.cd[1].toFixed(1) + '" text-anchor="' + best.cd[2] + '" font-size="' + fs + '" font-weight="700" fill="' + cc + '" stroke="#fff" stroke-width="3.4" paint-order="stroke" stroke-linejoin="round">' + esc(tx) + '</text>';
-      ctrLabs.push(best.r); ctrN++;
+      if (zn.kind !== 'GCI') ctrTxt += '<text x="' + best.cd[0].toFixed(1) + '" y="' + best.cd[1].toFixed(1) + '" text-anchor="' + best.cd[2] + '" font-size="' + fs + '" font-weight="700" fill="' + cc + '" stroke="#fff" stroke-width="3.4" paint-order="stroke" stroke-linejoin="round">' + esc(tx) + '</text>';
+      if (zn.kind !== 'GCI') ctrLabs.push(best.r); ctrN++;
     });
     /* route */
     if (pts.length > 1) { const d = 'M' + xy.map(q => q.x.toFixed(1) + ' ' + q.y.toFixed(1)).join('L'); g += '<path d="' + d + '" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" stroke-opacity=".85"/><path d="' + d + '" fill="none" stroke="#d63fd6" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>'; }
@@ -35133,6 +35168,10 @@ const MC = (function () {
       const b = m.boxes[c] || {}; if (b.off) return; const ls = b.txt != null && String(b.txt).trim() !== '' ? String(b.txt).split('\n') : crossLines(c); if (!ls.length) return;
       const kk = K[c], z = TM.z[c] || CZ.z[c], ll = kk ? { lat: kk[0], lon: kk[1] } : z && z.c ? { lat: z.c[0], lon: z.c[1] } : null; if (!ll) return;
       addBox(c, AP[c].n + ' / ' + c, ls, col[b.col] || col.purple, P(ll.lat, ll.lon), { fx: b.fx, fy: b.fy, crossed: 1 });
+    });
+    gciAreas(pts, m).forEach(a => {                                  // FOCAL / OSCAR / BIG SHELL: the unit whose area the route flies through
+      const b = m.boxes['GCI:' + a.n] || {}; if (b.off) return; const ls = b.txt != null && String(b.txt).trim() !== '' ? String(b.txt).split('\n') : gciLines(a.n);
+      addBox('GCI:' + a.n, a.n + ' CONTROL', ls, col[b.col] || col.orange, P(a.ll.lat, a.ll.lon), { fx: b.fx, fy: b.fy, crossed: 1 });
     });
     (m.custom || []).forEach((c, i) => { if (c.off) return; const ls = String(c.txt || '').split('\n').filter(l => l.trim() !== ''); const q = fin(num(c.fx)) ? null : null; addBox('c' + i, c.t || 'NOTE', ls, col[c.col] || col.orange, null, { fx: c.fx, fy: c.fy, custom: i }); });
     /* placement: user position (dragged) wins; the rest greedy — least overlap with placed boxes, markers and the route */
@@ -35221,7 +35260,7 @@ const MC = (function () {
     g += '</g><rect x=".75" y=".75" width="' + (W - 1.5) + '" height="' + (H - 1.5) + '" fill="none" stroke="#111" stroke-width="1.5"/></svg>';
     return { html: g, W, H, rot90, boxes: boxes.map(b => ({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h })), pts, title, tiles: base !== 'none' };
   }
-  MC.mm = { build, points, parseLL, knownAll, distNm, brg, autoTitle, crossedAirfields, crossLines };
+  MC.mm = { build, points, parseLL, knownAll, distNm, brg, autoTitle, crossedAirfields, crossLines, gciAreas, gciLines };
 }());
 
 ;
@@ -35469,6 +35508,8 @@ const MC = (function () {
     const nOn = codes.length, crossed = MC.mm.crossedAirfields(pts, m); crossed.forEach(c => { if (AP[c] && codes.indexOf(c) < 0) codes.push(c); });
     const bx = codes.map((c, ci) => { const b = m.boxes[c] = m.boxes[c] || {}, isX = ci >= nOn, auto = isX ? MC.mm.crossLines(c).join('\n') : AP[c].f.map(f => (f[0] === 'PATT' ? '*TRAF. PATT.' : f[0]) + ': ' + f[1]).join('\n'); const ta = noKeys(h('textarea', { class: 'mcd-in', rows: 5 })); ta.value = b.txt != null ? b.txt : auto; ta.oninput = () => { b.txt = ta.value; save(); refresh(); };
       return h('details', { class: 'mcd-sub' }, h('summary', null, c + ' · ' + AP[c].n + (isX ? ' · เส้นทางผ่าน TMA/CTR (เผื่อลงฉุกเฉิน)' : '') + (b.off ? ' (ซ่อน)' : '')), chk(b, 'off', 'ซ่อนกล่องนี้', () => { save(); rebuild(); }), fld('สีกรอบ', sel(b, 'col', [['', 'อัตโนมัติ'], ['blue', 'น้ำเงิน'], ['green', 'เขียว'], ['purple', 'ม่วง'], ['orange', 'ส้ม'], ['grey', 'เทา']])), fld('ข้อความ (ลบ/แก้บรรทัดได้)', ta), h('div', { class: 'mcd-row' }, btn('คืนข้อความตั้งต้น', () => { delete b.txt; save(); rebuild(); }, 'ghost'), btn('จัดตำแหน่งอัตโนมัติใหม่', () => { delete b.fx; delete b.fy; save(); drawPreview(); }, 'ghost'))); });
+    const gx = MC.mm.gciAreas(pts, m).map(a => { const k = 'GCI:' + a.n, b = m.boxes[k] = m.boxes[k] || {}; const ta = noKeys(h('textarea', { class: 'mcd-in', rows: 3 })); ta.value = b.txt != null ? b.txt : MC.mm.gciLines(a.n).join('\n'); ta.oninput = () => { b.txt = ta.value; save(); refresh(); };
+      return h('details', { class: 'mcd-sub' }, h('summary', null, a.n + ' CONTROL · เส้นทางบินผ่านเขตนี้ (AIP ENR 1.2 §12)' + (b.off ? ' (ซ่อน)' : '')), chk(b, 'off', 'ซ่อนกล่องนี้', () => { save(); rebuild(); }), fld('สีกรอบ', sel(b, 'col', [['', 'อัตโนมัติ'], ['orange', 'ส้ม'], ['blue', 'น้ำเงิน'], ['green', 'เขียว'], ['purple', 'ม่วง'], ['grey', 'เทา']])), fld('ข้อความ', ta), h('div', { class: 'mcd-row' }, btn('คืนข้อความตั้งต้น', () => { delete b.txt; save(); rebuild(); }, 'ghost'), btn('จัดตำแหน่งอัตโนมัติใหม่', () => { delete b.fx; delete b.fy; save(); drawPreview(); }, 'ghost'))); });
     const cu = m.custom.map((c, i) => h('details', { class: 'mcd-sub', open: '' }, h('summary', null, c.t || 'กล่องพิเศษ ' + (i + 1)), fld('หัวข้อ', tin(c, 't', 'OSCAR / FOCAL')), fld('ข้อความ', tar(c, 'txt', 3, '127.0 / 331.3')), fld('สีกรอบ', sel(c, 'col', [['orange', 'ส้ม'], ['blue', 'น้ำเงิน'], ['green', 'เขียว'], ['grey', 'เทา']])), h('div', { class: 'mcd-row' }, btn('ลบ', () => { m.custom.splice(i, 1); save(); rebuild(); }, 'ghost'), btn('จัดตำแหน่งใหม่', () => { delete c.fx; delete c.fy; save(); drawPreview(); }, 'ghost'))));
     p.append(
       sec('1 · จุดเส้นทาง', [src, list, dl]),
@@ -35479,12 +35520,13 @@ const MC = (function () {
         h('div', { class: 'mcd-g4' }, [fld('ขนาดตัวอักษร', tin(m, 'fs', '10.5')), fld('ซูม (0.5–2)', tin(m, 'zoom', '1')), fld('ชื่อเรื่อง', tin(m, 'title', 'อัตโนมัติ เช่น VTPI - VTBP'))]),
         chk({ get v() { return m.tma !== false; }, set v(x) { m.tma = x; } }, 'v', 'วาดเขต TMA (Terminal Control Area จาก AIP ENR 2.1 — บินผ่านต้องติดต่อ approach: class, ความสูง)', () => { save(); drawPreview(); }),
         chk({ get v() { return m.ctr !== false; }, set v(x) { m.ctr = x; } }, 'v', 'วาดเขต Control Zone / CTR (ENR 2.1; สนามที่ ENR ไม่มีใช้วงกลมจาก AD 2.17)', () => { save(); drawPreview(); }),
+        chk({ get v() { return m.gci !== false; }, set v(x) { m.gci = x; } }, 'v', 'แสดงเขต FOCAL / OSCAR / BIG SHELL Control (AIP ENR 1.2 §12 — VFR นอก controlled airspace ติดต่อได้ 127.0 / 331.3) ตามเส้นทางที่บินผ่าน', () => { save(); rebuild(); }),
         chk({ get v() { return m.rpts !== false; }, set v(x) { m.rpts = x; } }, 'v', 'แสดงจุด VFR ENTRY / VFR EXIT / REPORTING POINT บนเส้นทาง (พร้อมชื่อจุด)', () => { save(); drawPreview(); }),
         chk({ get v() { return m.iap === true; }, set v(x) { m.iap = x; } }, 'v', 'แสดงจุดขั้นตอน instrument approach (IAF/FAF/MAPt, จุดบน arc, missed approach) — ปกติซ่อน เส้นทางยังผ่านจุดเหล่านั้น', () => { save(); drawPreview(); }),
         chk({ get v() { return m.turns != null ? !!m.turns : m.src !== 'auto'; }, set v(x) { m.turns = x; } }, 'v', 'แสดงจุดเลี้ยว + ป้ายทิศ/ระยะทุกช่วง (ปิด = เส้นทางกับสนามเท่านั้น, ระยะรวมระหว่างสนาม)', () => { save(); drawPreview(); }),
         note('ทิศ/ระยะบนเส้นคำนวณจากพิกัดจุดต่อจุด (วงกลมใหญ่) ไม่ใช่จากลม · ถ้าเลือก Magnetic ต้องใส่ Mag var เอง (Navigation มีช่องเดียวกัน)')
       ]),
-      sec('3 · กล่องข้อมูลสนาม (จากไดเรกทอรี AIP ' + (DIR.airac ? DIR.airac.amdt : '') + ')', [note(codes.length ? 'ลากกล่องในตัวอย่างเพื่อย้าย · แก้ข้อความ/สี/ซ่อนได้ทีละสนาม · กล่องสีม่วง = สนามที่เส้นทางบินผ่าน TMA/CTR (ข้อมูลเต็มเท่าสนามต้นทาง/ปลายทาง เผื่อลงฉุกเฉิน)' : 'ยังไม่มีสนามบนเส้นทาง — เพิ่มจุดสนาม (รหัส ICAO) ก่อน')].concat(bx)),
+      sec('3 · กล่องข้อมูลสนาม (จากไดเรกทอรี AIP ' + (DIR.airac ? DIR.airac.amdt : '') + ')', [note(codes.length ? 'ลากกล่องในตัวอย่างเพื่อย้าย · แก้ข้อความ/สี/ซ่อนได้ทีละสนาม · กล่องสีม่วง = สนามที่เส้นทางบินผ่าน TMA/CTR (ข้อมูลเต็มเท่าสนามต้นทาง/ปลายทาง เผื่อลงฉุกเฉิน)' : 'ยังไม่มีสนามบนเส้นทาง — เพิ่มจุดสนาม (รหัส ICAO) ก่อน')].concat(bx, gx)),
       sec('4 · กล่องพิเศษ (เช่น OSCAR / FOCAL)', cu.concat([h('div', { class: 'mcd-row' }, btn('＋ กล่องพิเศษ', () => { m.custom.push({ t: '', txt: '', col: 'orange' }); save(); rebuild(); }), (DIR.special || []).map(q => btn('＋ ' + q.t, () => { m.custom.push({ t: q.t, txt: q.l.join('\n'), col: 'orange' }); save(); rebuild(); })))])),
       sec('5 · พิมพ์', [chk({ get v() { return sheetView; }, set v(x) { sheetView = x; } }, 'v', 'ดูตัวอย่างเป็นหน้ากระดาษ (A4 แนวนอน) แทนมุมมองแก้ไข', () => { drawPreview(); }), note('พิมพ์กระดาษ A4 แนวนอน Scale 100 % เหมือน Mission Card · 2 ใบต่อแผ่น (ซ้าย–ขวา) ตัดตามเส้นประกลาง · เครื่องหมายเจาะรูและเส้นตัดใช้ตัวเลือกเดียวกับหัวข้อ 6 ของแท็บ Mission Card · ภาพพื้นหลังโหลดจาก Esri ตอนพิมพ์ (ต้องต่อเน็ต) — ถ้าอยากพิมพ์ออฟไลน์ให้เลือก “แผนที่วาด”')]));
   }
