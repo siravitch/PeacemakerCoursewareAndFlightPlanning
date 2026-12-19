@@ -10281,7 +10281,19 @@ const FIG41 = (function () {
     const clr = o.mountain ? 2000 : 1000, ovr = Array.isArray(o.terrOvr) ? o.terrOvr : [];
     legs.forEach((L, i) => { const terr = Number.isFinite(ovr[i]) ? ovr[i] : (o.terrain || 0); L.terr = terr; L.msa = Math.ceil((terr + clr) / 100) * 100; });
     legs.forEach((L, i) => { const ss = segs.filter(x => x.li === i); const us = ss.filter(x => !(i === 0 && x.phase === 'climb') && !(i === legs.length - 1 && x.phase === 'desc')); L.planAlt = !hasWa ? alt : (us.length ? Math.min.apply(null, us.map(x => Math.min(x.alt0, x.alt1))) : Math.max.apply(null, ss.map(x => Math.max(x.alt0, x.alt1)))); });
-    legs.forEach(L => { if (L.planAlt < L.msa && L.eteMin > 0) out.msgs.push({ t: 'w', x: 'Leg ' + L.i + ' (' + L.from + ' → ' + L.to + '): ' + (hasWa ? 'planned altitude ' : 'cruise altitude ') + Math.round(L.planAlt).toLocaleString('en-US') + ' ft is below the safety altitude ' + L.msa.toLocaleString('en-US') + ' ft (terrain ' + Math.round(L.terr).toLocaleString('en-US') + ' ft + ' + clr.toLocaleString('en-US') + ' ft).' }); });
+    /* legs flown on a published instrument approach procedure (both ends are procedure points of the same aerodrome): the safety altitude is an enroute / emergency value — once established on a segment the pilot descends to that segment's published altitude, which is protected by its own primary/secondary areas — so it is not applied; only the published altitude of the points (when the AIP gives one) is checked */
+    const iapPt = nm => {
+      const mm = /^(.*?)\s*\((VT[A-Z]{2})\)?\s*$/.exec(String(nm || '').trim()); if (!mm) return null;
+      const base = mm[1].trim().toUpperCase(), ic = mm[2]; if (!base || base === ic) return null;
+      const same = n => { n = String(n || '').toUpperCase(); return n === base || (base.length >= 14 && n.indexOf(base) === 0); };
+      const A = typeof window !== 'undefined' && window.RPTS_AIP && window.RPTS_AIP.pts && window.RPTS_AIP.pts[ic]; if (!A) return null;
+      const r = A.find(x => same(x[0]) || (x[4] || []).some(same)); if (!r) return null;
+      return (r[6] || /^(VOR|NDB|ILS|RNP|LOC|RNAV)\b[^·]*RWY/i.test(String(r[3] || ''))) ? { ic, alt: Number.isFinite(r[5]) ? r[5] : null } : null;
+    };
+    legs.forEach(L => { const a = iapPt(L.from), b = iapPt(L.to); L.iap = !!(a && b && a.ic === b.ic); const pa = [a && a.alt, b && b.alt].filter(Number.isFinite); L.iapAlt = L.iap && pa.length ? Math.min.apply(null, pa) : null; });
+    const iapLegs = legs.filter(L => L.iap && L.eteMin > 0 && L.planAlt < L.msa);
+    legs.forEach(L => { if (L.iap) { if (L.iapAlt != null && L.eteMin > 0 && L.planAlt < L.iapAlt - 50) out.msgs.push({ t: 'w', x: 'Leg ' + L.i + ' (' + L.from + ' → ' + L.to + '): planned altitude ' + Math.round(L.planAlt).toLocaleString('en-US') + ' ft is below the published procedure altitude ' + Math.round(L.iapAlt).toLocaleString('en-US') + ' ft.' }); return; } if (L.planAlt < L.msa && L.eteMin > 0) out.msgs.push({ t: 'w', x: 'Leg ' + L.i + ' (' + L.from + ' → ' + L.to + '): ' + (hasWa ? 'planned altitude ' : 'cruise altitude ') + Math.round(L.planAlt).toLocaleString('en-US') + ' ft is below the safety altitude ' + L.msa.toLocaleString('en-US') + ' ft (terrain ' + Math.round(L.terr).toLocaleString('en-US') + ' ft + ' + clr.toLocaleString('en-US') + ' ft).' }); });
+    if (iapLegs.length) out.msgs.push({ t: 'i', x: 'Leg' + (iapLegs.length > 1 ? 's ' : ' ') + iapLegs.map(L => L.i).join(', ') + ': on an instrument approach procedure — the safety altitude (terrain + ' + clr.toLocaleString('en-US') + ' ft) is not applied; fly the altitudes published in the AIP chart (MSA is for emergency use).' });
     out.info = { alt, peak, tooShort, tClimb, dClimb: dClimbTot, hClimb: hC, hDesc: hD, tDesc: tDesTotal, dDesc: dDescTot, multi: hasWa, method: method31 ? '3:1' : 'ROD', rod: method31 ? (tDesTotal > 0 ? hD / tDesTotal : 0) : rod, endur, clearance: clr, cff, dff };
     return out;
   }
