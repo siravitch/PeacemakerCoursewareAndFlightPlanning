@@ -35131,17 +35131,26 @@ const MC = (function () {
     const latC = pts.reduce((a, p) => a + p.lat, 0) / pts.length, ppm = S / (MPW * Math.cos(latC * D2R));
     let g = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" class="mm-svg" font-family="Arial,Helvetica,sans-serif"><defs><clipPath id="mmc"><rect width="' + W + '" height="' + H + '"/></clipPath></defs><rect width="' + W + '" height="' + H + '" fill="#dfe8ee"/><g clip-path="url(#mmc)">';
     /* background */
-    const base = BASES[m.base] ? m.base : (m.base === 'none' ? 'none' : 'sat'); let attr = '';
+    const base = BASES[m.base] ? m.base : (m.base === 'jog' ? 'jog' : (m.base === 'none' ? 'none' : 'sat')); let attr = '';
     if (base !== 'none') {
       let z = Math.max(3, Math.min(17, Math.round(Math.log2(S / 256)) + 1)); const x0 = cx - W / 2 / S, x1 = cx + W / 2 / S, y0 = cy - H / 2 / S, y1 = cy + H / 2 / S;
       const rng = zz => { const n = 2 ** zz; return [Math.floor(x0 * n), Math.floor(x1 * n), Math.floor(y0 * n), Math.floor(y1 * n)]; };
       let r = rng(z); while (z > 3 && (r[1] - r[0] + 1) * (r[3] - r[2] + 1) > 48) { z--; r = rng(z); }
-      const n = 2 ** z; g += '<g class="mm-tiles">';
-      for (let i = r[0]; i <= r[1]; i++) for (let j = r[2]; j <= r[3]; j++) {
-        const xa = W / 2 + (i / n - cx) * S, xb = W / 2 + ((i + 1) / n - cx) * S, ya = H / 2 + (j / n - cy) * S, yb = H / 2 + ((j + 1) / n - cy) * S;
-        g += '<image href="https://server.arcgisonline.com/ArcGIS/rest/services/' + BASES[base][0] + '/MapServer/tile/' + z + '/' + j + '/' + i + '" x="' + xa.toFixed(1) + '" y="' + ya.toFixed(1) + '" width="' + (xb - xa + 0.7).toFixed(1) + '" height="' + (yb - ya + 0.7).toFixed(1) + '" preserveAspectRatio="none" onerror="this.remove()"/>';
-      }
-      g += '</g>'; attr = BASES[base][1];
+      const tiles = (zz, url) => {                                   // one row of tiles for zoom zz; url(z, x, y)
+        const rr = rng(zz), n = 2 ** zz; let o = '';
+        for (let i = rr[0]; i <= rr[1]; i++) for (let j = rr[2]; j <= rr[3]; j++) {
+          const xa = W / 2 + (i / n - cx) * S, xb = W / 2 + ((i + 1) / n - cx) * S, ya = H / 2 + (j / n - cy) * S, yb = H / 2 + ((j + 1) / n - cy) * S;
+          o += '<image href="' + url(zz, i, j) + '" x="' + xa.toFixed(1) + '" y="' + ya.toFixed(1) + '" width="' + (xb - xa + 0.7).toFixed(1) + '" height="' + (yb - ya + 0.7).toFixed(1) + '" preserveAspectRatio="none" onerror="this.remove()"/>';
+        }
+        return o;
+      };
+      const esri = (name, zz) => tiles(zz, (a, i, j) => 'https://server.arcgisonline.com/ArcGIS/rest/services/' + name + '/MapServer/tile/' + a + '/' + j + '/' + i);
+      g += '<g class="mm-tiles">';
+      if (base === 'jog') {                                          // JOG A (Thailand) 1:250,000, the same hosted tiles as the Navigation map (native zoom 5–12; enlarged beyond); Esri street map underneath where the chart has no data
+        const zj = Math.max(5, Math.min(12, z)); g += esri('World_Street_Map', z) + tiles(zj, (a, i, j) => JOG_URL.replace('{z}', a).replace('{x}', i).replace('{y}', j));
+        attr = 'JOG A (Thailand) 1:250,000 · ' + BASES.street[1];
+      } else { g += esri(BASES[base][0], z); attr = BASES[base][1]; }
+      g += '</g>';
     } else {
       const T = thaGeo(), path = (r, c) => 'M' + r.map(p => { const q = P(p[0], p[1]); return q.x.toFixed(1) + ' ' + q.y.toFixed(1); }).join('L') + (c ? 'Z' : '');
       g += '<rect width="' + W + '" height="' + H + '" fill="#bfd7e8"/>'; T.land.forEach(r => { g += '<path d="' + path(r, 1) + '" fill="#f1eee4" stroke="#8fa9ba" stroke-width="1"/>'; }); T.prov.forEach(r => { g += '<path d="' + path(r, 1) + '" fill="none" stroke="#b9a99a" stroke-width=".8" stroke-dasharray="5 3"/>'; }); T.riv.forEach(r => { g += '<path d="' + path(r, 0) + '" fill="none" stroke="#8fb8d8" stroke-width="1.1"/>'; });
@@ -35561,7 +35570,7 @@ const MC = (function () {
     p.append(
       sec('1 · จุดเส้นทาง', [src, list, dl]),
       sec('2 · การแสดงผล', [
-        fld('แผนที่พื้นหลัง', sel(m, 'base', [['sat', 'ภาพดาวเทียม Esri (ต้องต่อเน็ต)'], ['topo', 'ภูมิประเทศ Esri (ต้องต่อเน็ต)'], ['street', 'ถนน Esri (ต้องต่อเน็ต)'], ['none', 'แผนที่วาด (ไม่ต้องใช้เน็ต)']])),
+        fld('แผนที่พื้นหลัง', sel(m, 'base', [['sat', 'ภาพดาวเทียม Esri (ต้องต่อเน็ต)'], ['topo', 'ภูมิประเทศ Esri (ต้องต่อเน็ต)'], ['street', 'ถนน Esri (ต้องต่อเน็ต)'], ['jog', 'JOG A (ไทย) เหมือนใน Navigation (ต้องต่อเน็ต)'], ['none', 'แผนที่วาด (ไม่ต้องใช้เน็ต)']])),
         fld('ทิศแผนที่บนบัตร', sel(m, 'rot', [['auto', 'อัตโนมัติ (เส้นทางแนวเหนือ–ใต้ → แผนที่ตั้ง · แนวตะวันออก–ตะวันตก → แผนที่นอน หมุน 90° ลงบัตร)'], ['0', 'แผนที่แนวนอน (หมุน 90° ลงบัตร)'], ['90', 'แผนที่แนวตั้ง (ไม่หมุน)']])),
         h('div', { class: 'mcd-g4' }, [fld('จำนวนใบ', sel(m, 'copies', [[2, '2 ใบ (ซ้าย–ขวา ตัดกลาง)'], [1, '1 ใบ']])), fld('ทิศบนเส้น', sel(m, 'brg', [['tc', 'True course'], ['mc', 'Magnetic course']])), fld('Mag var (° E+)', reg(tin(m, 'varE', ''), r => (r.X.nav && r.X.nav.v ? r.X.nav.v.varE : ''))), fld('วงแหวน NM', tin(m, 'rings', 'เช่น 10, 20'))]),
         h('div', { class: 'mcd-g4' }, [fld('ขนาดตัวอักษร', tin(m, 'fs', '10.5')), fld('ซูม (0.5–2)', tin(m, 'zoom', '1')), fld('ชื่อเรื่อง', tin(m, 'title', 'อัตโนมัติ เช่น VTPI - VTBP'))]),
