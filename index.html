@@ -35001,7 +35001,7 @@ const MC = (function () {
     const first = {}; zs.forEach(([c, z]) => { if (onRoute.has(c) || !AP0[c]) return; const t = smp.findIndex(q => inZone(q, z, 0)); if (t >= 0 && (first[c] == null || t < first[c])) first[c] = t; });
     Object.keys(first).sort((a, b) => first[a] - first[b]).forEach(c => { if (!seen.has(c)) { seen.add(c); out.push(c); } }); return out;
   }
-  const CROSS_LBL = ['ATIS', 'APP', 'DEP', 'ARR'], crossLines = c => { const f = (AP[c] && AP[c].f) || [], k = f.filter(x => CROSS_LBL.indexOf(x[0]) >= 0); return (k.length ? k : f).map(x => x[0] + ': ' + x[1]); };
+  const crossLines = c => ((AP[c] && AP[c].f) || []).map(f => (f[0] === 'PATT' ? '*TRAF. PATT.' : f[0]) + ': ' + f[1]);   // full data, as for the departure / destination: the airfield may be needed for an emergency landing
   /* what a Navigation point is, from the name the picker gives it ("NAME (ICAO)"): the airfield itself, a VFR reporting point (also the points of a VFR ENTRY / EXIT procedure), an instrument-approach point (IAF/IF/FAF/MAPt, DME-arc and missed-approach points), or anything else */
   const IAP_RE = /^(VOR|NDB|ILS|RNP|LOC|RNAV)\b[^·]*RWY/i;
   function pointKind(name) {
@@ -35127,7 +35127,7 @@ const MC = (function () {
       if (!AP[a.c] && !ls.length) return;
       addBox(a.c, (AP[a.c] ? AP[a.c].n : a.c) + ' / ' + a.c, ls, col[b.col] || (a.c === firstL || a.c === lastL ? col.blue : col.green), P(a.lat, a.lon), { fx: b.fx, fy: b.fy });
     });
-    crossedAirfields(pts, m).forEach(c => {                          // airfields whose TMA / CTR the route crosses: approach frequencies, box in purple
+    crossedAirfields(pts, m).forEach(c => {                          // airfields whose TMA / CTR the route crosses: the full airfield data (possible emergency landing), box in purple
       const b = m.boxes[c] || {}; if (b.off) return; const ls = b.txt != null && String(b.txt).trim() !== '' ? String(b.txt).split('\n') : crossLines(c); if (!ls.length) return;
       const kk = K[c], z = TM.z[c] || CZ.z[c], ll = kk ? { lat: kk[0], lon: kk[1] } : z && z.c ? { lat: z.c[0], lon: z.c[1] } : null; if (!ll) return;
       addBox(c, AP[c].n + ' / ' + c, ls, col[b.col] || col.purple, P(ll.lat, ll.lon), { fx: b.fx, fy: b.fy, crossed: 1 });
@@ -35146,6 +35146,12 @@ const MC = (function () {
         placed.forEach(q => { if (hit(r, q)) sc += 4000; }); samples.forEach(q => { if (q.x > r.x - 3 && q.x < r.x + r.w + 3 && q.y > r.y - 3 && q.y < r.y + r.h + 3) sc += 40; });
         if (r.y < 62 && r.x + r.w > W / 2 - 190 && r.x < W / 2 + 190) sc += 3000;                                 // keep the title pill clear
         if (!best || sc < best.sc) best = { sc, x: r.x, y: r.y }; } });
+      if (best.sc >= 4000) {                                                   // no free spot near the airfield: scan the whole canvas for the least-overlapping place
+        for (let gy = 6; gy + b.h <= H - 6; gy += 16) for (let gx = 6; gx + b.w <= W - 6; gx += 16) { const r = { x: gx, y: gy, w: b.w, h: b.h }; let sc = Math.hypot(gx + b.w / 2 - an.x, gy + b.h / 2 - an.y) * 0.25;
+          placed.forEach(q => { if (hit(r, q)) sc += 4000; }); if (sc >= best.sc) continue; samples.forEach(q => { if (q.x > r.x - 3 && q.x < r.x + r.w + 3 && q.y > r.y - 3 && q.y < r.y + r.h + 3) sc += 40; });
+          if (r.y < 62 && r.x + r.w > W / 2 - 190 && r.x < W / 2 + 190) sc += 3000;
+          if (sc < best.sc) best = { sc, x: r.x, y: r.y }; }
+      }
       b.x = best.x; b.y = best.y; placed.push(b);
     });
     /* leg labels: every leg when the turn points are shown; otherwise one label per airport-to-airport section (the distance along the route; a single direct leg also gets its bearing) */
@@ -35460,7 +35466,7 @@ const MC = (function () {
     const codes = []; pts.forEach(q => { if (q.c && AP[q.c] && codes.indexOf(q.c) < 0) codes.push(q.c); });
     const nOn = codes.length, crossed = MC.mm.crossedAirfields(pts, m); crossed.forEach(c => { if (AP[c] && codes.indexOf(c) < 0) codes.push(c); });
     const bx = codes.map((c, ci) => { const b = m.boxes[c] = m.boxes[c] || {}, isX = ci >= nOn, auto = isX ? MC.mm.crossLines(c).join('\n') : AP[c].f.map(f => (f[0] === 'PATT' ? '*TRAF. PATT.' : f[0]) + ': ' + f[1]).join('\n'); const ta = noKeys(h('textarea', { class: 'mcd-in', rows: 5 })); ta.value = b.txt != null ? b.txt : auto; ta.oninput = () => { b.txt = ta.value; save(); refresh(); };
-      return h('details', { class: 'mcd-sub' }, h('summary', null, c + ' · ' + AP[c].n + (isX ? ' · เส้นทางผ่าน TMA/CTR (ความถี่ approach)' : '') + (b.off ? ' (ซ่อน)' : '')), chk(b, 'off', 'ซ่อนกล่องนี้', () => { save(); rebuild(); }), fld('สีกรอบ', sel(b, 'col', [['', 'อัตโนมัติ'], ['blue', 'น้ำเงิน'], ['green', 'เขียว'], ['purple', 'ม่วง'], ['orange', 'ส้ม'], ['grey', 'เทา']])), fld('ข้อความ (ลบ/แก้บรรทัดได้)', ta), h('div', { class: 'mcd-row' }, btn('คืนข้อความตั้งต้น', () => { delete b.txt; save(); rebuild(); }, 'ghost'), btn('จัดตำแหน่งอัตโนมัติใหม่', () => { delete b.fx; delete b.fy; save(); drawPreview(); }, 'ghost'))); });
+      return h('details', { class: 'mcd-sub' }, h('summary', null, c + ' · ' + AP[c].n + (isX ? ' · เส้นทางผ่าน TMA/CTR (เผื่อลงฉุกเฉิน)' : '') + (b.off ? ' (ซ่อน)' : '')), chk(b, 'off', 'ซ่อนกล่องนี้', () => { save(); rebuild(); }), fld('สีกรอบ', sel(b, 'col', [['', 'อัตโนมัติ'], ['blue', 'น้ำเงิน'], ['green', 'เขียว'], ['purple', 'ม่วง'], ['orange', 'ส้ม'], ['grey', 'เทา']])), fld('ข้อความ (ลบ/แก้บรรทัดได้)', ta), h('div', { class: 'mcd-row' }, btn('คืนข้อความตั้งต้น', () => { delete b.txt; save(); rebuild(); }, 'ghost'), btn('จัดตำแหน่งอัตโนมัติใหม่', () => { delete b.fx; delete b.fy; save(); drawPreview(); }, 'ghost'))); });
     const cu = m.custom.map((c, i) => h('details', { class: 'mcd-sub', open: '' }, h('summary', null, c.t || 'กล่องพิเศษ ' + (i + 1)), fld('หัวข้อ', tin(c, 't', 'OSCAR / FOCAL')), fld('ข้อความ', tar(c, 'txt', 3, '127.0 / 331.3')), fld('สีกรอบ', sel(c, 'col', [['orange', 'ส้ม'], ['blue', 'น้ำเงิน'], ['green', 'เขียว'], ['grey', 'เทา']])), h('div', { class: 'mcd-row' }, btn('ลบ', () => { m.custom.splice(i, 1); save(); rebuild(); }, 'ghost'), btn('จัดตำแหน่งใหม่', () => { delete c.fx; delete c.fy; save(); drawPreview(); }, 'ghost'))));
     p.append(
       sec('1 · จุดเส้นทาง', [src, list, dl]),
@@ -35476,7 +35482,7 @@ const MC = (function () {
         chk({ get v() { return m.turns != null ? !!m.turns : m.src !== 'auto'; }, set v(x) { m.turns = x; } }, 'v', 'แสดงจุดเลี้ยว + ป้ายทิศ/ระยะทุกช่วง (ปิด = เส้นทางกับสนามเท่านั้น, ระยะรวมระหว่างสนาม)', () => { save(); drawPreview(); }),
         note('ทิศ/ระยะบนเส้นคำนวณจากพิกัดจุดต่อจุด (วงกลมใหญ่) ไม่ใช่จากลม · ถ้าเลือก Magnetic ต้องใส่ Mag var เอง (Navigation มีช่องเดียวกัน)')
       ]),
-      sec('3 · กล่องข้อมูลสนาม (จากไดเรกทอรี AIP ' + (DIR.airac ? DIR.airac.amdt : '') + ')', [note(codes.length ? 'ลากกล่องในตัวอย่างเพื่อย้าย · แก้ข้อความ/สี/ซ่อนได้ทีละสนาม · กล่องสีม่วง = สนามที่เส้นทางบินผ่าน TMA/CTR (แสดง ATIS/APP/DEP/ARR สำหรับติดต่อ approach)' : 'ยังไม่มีสนามบนเส้นทาง — เพิ่มจุดสนาม (รหัส ICAO) ก่อน')].concat(bx)),
+      sec('3 · กล่องข้อมูลสนาม (จากไดเรกทอรี AIP ' + (DIR.airac ? DIR.airac.amdt : '') + ')', [note(codes.length ? 'ลากกล่องในตัวอย่างเพื่อย้าย · แก้ข้อความ/สี/ซ่อนได้ทีละสนาม · กล่องสีม่วง = สนามที่เส้นทางบินผ่าน TMA/CTR (ข้อมูลเต็มเท่าสนามต้นทาง/ปลายทาง เผื่อลงฉุกเฉิน)' : 'ยังไม่มีสนามบนเส้นทาง — เพิ่มจุดสนาม (รหัส ICAO) ก่อน')].concat(bx)),
       sec('4 · กล่องพิเศษ (เช่น OSCAR / FOCAL)', cu.concat([h('div', { class: 'mcd-row' }, btn('＋ กล่องพิเศษ', () => { m.custom.push({ t: '', txt: '', col: 'orange' }); save(); rebuild(); }), (DIR.special || []).map(q => btn('＋ ' + q.t, () => { m.custom.push({ t: q.t, txt: q.l.join('\n'), col: 'orange' }); save(); rebuild(); })))])),
       sec('5 · พิมพ์', [chk({ get v() { return sheetView; }, set v(x) { sheetView = x; } }, 'v', 'ดูตัวอย่างเป็นหน้ากระดาษ (A4 แนวนอน) แทนมุมมองแก้ไข', () => { drawPreview(); }), note('พิมพ์กระดาษ A4 แนวนอน Scale 100 % เหมือน Mission Card · 2 ใบต่อแผ่น (ซ้าย–ขวา) ตัดตามเส้นประกลาง · เครื่องหมายเจาะรูและเส้นตัดใช้ตัวเลือกเดียวกับหัวข้อ 6 ของแท็บ Mission Card · ภาพพื้นหลังโหลดจาก Esri ตอนพิมพ์ (ต้องต่อเน็ต) — ถ้าอยากพิมพ์ออฟไลน์ให้เลือก “แผนที่วาด”')]));
   }
