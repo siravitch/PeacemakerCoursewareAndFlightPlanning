@@ -2780,6 +2780,7 @@ textarea.mcd-in{resize:vertical}
 .ter-key{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;font-size:11px;color:var(--mute)}.ter-key i{display:inline-block;width:14px;height:8px;border-radius:2px;margin-right:2px}
 .ter-key .k-land{background:#8a6a3a}.ter-key .k-env{background:none;border-top:2px dashed var(--amber);height:0}.ter-key .k-plan{background:var(--cyan);height:3px}.ter-key .k-bad{background:var(--red);width:8px;border-radius:50%;height:8px}
 .ter-act{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.pl-list{margin-top:8px}.pl-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:7px 0;border-top:1px solid var(--line2)}.pl-nm{min-width:84px}.pl-sub{flex:1 1 180px;min-width:0;color:var(--mute);font-size:11.5px}
 /* Navigation extras (plan file · debrief · 3D · live layers) */
 .nx-wrap{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
 .nx{border:1px solid var(--line);border-radius:10px;background:#0a121a}
@@ -3714,7 +3715,7 @@ const CREW = (function () {
      - ud/{CS}/k/_m is the index  {key: [version, chunks]}; each value is gzip → AES-GCM → base64, cut in ≤ 600 000-char chunks  c-<key>-<i>.  A write is the same commit as a re-write of pins/{CS} (PIN proof, same trick as the roster).
      - Per key: only this device changed → send; only another device changed → take it; both → the later write wins (the loser is kept in au23a.crew.bak.<CS>); courseware progress is merged instead (nothing done is lost). */
   const SYK = c => 'au23a.crew.sync.' + c, KEYK = c => 'au23a.crew.k.' + c, BAKK = c => 'au23a.crew.bak.' + c;
-  const QUIET = /^mission-planner\.(tab|base)$/, MERGE = /^mission-planner\.cw$/, PROG = ['checks', 'known', 'best', 'seen', 'tests', 'exam', 'survey'];
+  const QUIET = /^mission-planner\.(tab|base)$/, MERGE = /^(mission-planner\.cw|au23a\.nav\.plans\.v1)$/, PROG = ['checks', 'known', 'best', 'seen', 'tests', 'exam', 'survey'];
   let CH = 600000, MAXCH = 6; const KDF_IT = 150000;
   const SY = { on: false, state: cfg() ? 'idle' : 'off', msg: '', t: 0, n: 0, skipped: [] };
   const u8 = s => new TextEncoder().encode(s);
@@ -3788,6 +3789,15 @@ const CREW = (function () {
     if (typeof a === 'boolean' && typeof b === 'boolean') return a || b;
     return aNew ? a : b;
   }
+  function mergePlans(la, rb, localNewer) {       // saved Navigation plans: union by id, the later edit of a plan wins, a deletion beats an older copy
+    let a, b; try { a = JSON.parse(la); b = JSON.parse(rb); } catch (e) { return localNewer ? la : rb; }
+    if (!isObj(a) || !isObj(b) || !Array.isArray(a.plans) || !Array.isArray(b.plans)) return localNewer ? la : rb;
+    const del = Object.assign({}, isObj(b.del) ? b.del : {}); Object.keys(isObj(a.del) ? a.del : {}).forEach(id => { del[id] = Math.max(del[id] || 0, a.del[id] || 0); });
+    const m = new Map(); a.plans.concat(b.plans).forEach(p => { if (!p || !p.id) return; const q = m.get(p.id); if (!q || (p.t || 0) > (q.t || 0)) m.set(p.id, p); });
+    const plans = [...m.values()].filter(p => !(del[p.id] >= (p.t || 0))).sort((x, y) => (y.t || 0) - (x.t || 0)).slice(0, 30);
+    const dk = Object.keys(del).sort((x, y) => del[y] - del[x]).slice(0, 200), dd = {}; dk.forEach(k => { dd[k] = del[k]; });
+    return JSON.stringify({ v: 1, plans, del: dd });
+  }
   function mergeCw(la, rb, localNewer) {
     let a, b; try { a = JSON.parse(la); b = JSON.parse(rb); } catch (e) { return localNewer ? la : rb; }
     if (!isObj(a) || !isObj(b)) return localNewer ? la : rb;
@@ -3821,7 +3831,7 @@ const CREW = (function () {
           else if (dirty && rch) {
             const rt = r[1] ? await readKey(k, r) : null, localNew = (S.d[k] || 0) > r[0];
             if (MERGE.test(k) && L != null && rt != null) {
-              const mg = mergeCw(L, rt, localNew); if (mg !== L) { lset(k, mg); changed.push(k); }
+              const mg = (k === 'au23a.nav.plans.v1' ? mergePlans : mergeCw)(L, rt, localNew); if (mg !== L) { lset(k, mg); changed.push(k); }
               if (mg === rt) { S.b[k] = { v: r[0], h: sig(rt) }; delete S.d[k]; } else await give(mg);
             } else if (localNew) await give(L);
             else { backup(k, L); await take(rt); }
@@ -4114,7 +4124,7 @@ const CREW = (function () {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   W.addEventListener('storage', e => { if (e.key === 'au23a.crew.cache' || e.key === 'au23a.crew.local') notify(); });
 
-  return { callsign: () => cur, mode, norm, validKg, me, get, list: entries, picker, refresh, onChange: f => listeners.push(f), saveMine, addLocal, delLocal, signIn, signOut, openPanel, status, stale, ago, kgTxt, LB, doLogin, doRegister, fleet: fl, role: fl.role, isAdmin: fl.isAdmin, adminAct, setRole, personSave, sync: Object.assign(sync, { status: SY, text: syncText, enable: enableSync, ready, _sig: sig, _merge: mergeCw, _lim: (c, m) => { CH = c; MAXCH = m; } }), _sha256js: sha256js, _hash: pinHash };
+  return { callsign: () => cur, mode, norm, validKg, me, get, list: entries, picker, refresh, onChange: f => listeners.push(f), saveMine, addLocal, delLocal, signIn, signOut, openPanel, status, stale, ago, kgTxt, LB, doLogin, doRegister, fleet: fl, role: fl.role, isAdmin: fl.isAdmin, adminAct, setRole, personSave, sync: Object.assign(sync, { status: SY, text: syncText, enable: enableSync, ready, _sig: sig, _merge: mergeCw, _mergePlans: mergePlans, _lim: (c, m) => { CH = c; MAXCH = m; } }), _sha256js: sha256js, _hash: pinHash };
 }());
 
 ;
@@ -22873,7 +22883,7 @@ const TERR = (function () {
    ========================================================================== */
 const NAVX = (function () {
   const FT = 3.28084, NMFT = 6076.12, fin = Number.isFinite, f0 = n => Math.round(n).toLocaleString('en-US');
-  const OPEN = { file: false, deb: false, v3: false, links: false };
+  const OPEN = { file: false, plans: true, deb: false, v3: false, links: false };
   const DEB = { name: '', tr: null, unit: 'auto', err: '', layer: null, layerFor: null };
   let PENDING = null, PERR = '';
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -22907,13 +22917,46 @@ const NAVX = (function () {
     if (j.terrain && Array.isArray(j.terrain.pts) && j.terrain.key) TERR.restore(j.terrain);
     PENDING = null; M.touch(); toast('Plan loaded: ' + pl.wps.length + ' waypoints, ' + n + ' settings' + (j.terrain ? ', terrain profile' : ''));
   }
+  /* ------------------------------------------------------------------ 1b · my plans (PLAN 1, PLAN 2 … kept per callsign; synced to the user's account like every other saved setting) */
+  const PKEY = 'au23a.nav.plans.v1', PMAX = 30;
+  const plansLoad = () => { try { const j = JSON.parse(localStorage.getItem(PKEY)); if (j && Array.isArray(j.plans)) return { v: 1, plans: j.plans.filter(p => p && p.id && p.j), del: j.del && typeof j.del === 'object' ? j.del : {} }; } catch (e) { /* ignore */ } return { v: 1, plans: [], del: {} };  };
+  const plansSave = d => { try { localStorage.setItem(PKEY, JSON.stringify(d)); return true; } catch (e) { return false; } };
+  const plansNext = d => { const used = new Set(d.plans.map(p => String(p.name).trim().toUpperCase())); let n = 1; while (used.has('PLAN ' + n)) n++; return 'PLAN ' + n; };
+  const plansWhen = t => { const d = new Date(t || 0), z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()); };
+  function plansPanel(ctx) {
+    const d = plansLoad(), cs = (typeof CREW !== 'undefined' && CREW.callsign) ? CREW.callsign() : null;
+    const say = (m, t) => { try { toast(m, t); } catch (e) { /* ignore */ } };
+    const nm = h('input', { type: 'text', class: 'in', maxlength: 30, value: plansNext(d), 'aria-label': 'Name of the plan', style: 'max-width:180px' });
+    const snap = () => { if (!ctx.wps || ctx.wps.length < 2) { say('Add at least 2 waypoints first.', 'err'); return null; } try { return planJson(ctx); } catch (e) { say('Could not read the plan: ' + e.message, 'err'); return null; } };
+    const commit = (dd, msg) => { if (!plansSave(dd)) { say('Could not save here (browser storage is full or blocked).', 'err'); return; } say(msg); PENDING = null; PERR = ''; ctx.redraw(); };
+    const addBtn = h('button', { class: 'btn', type: 'button', onclick: () => {
+      const j = snap(); if (!j) return; const dd = plansLoad(); if (dd.plans.length >= PMAX) { say('Up to ' + PMAX + ' plans — delete one first.', 'err'); return; }
+      let name = (nm.value || '').trim().slice(0, 30) || plansNext(dd); const used = new Set(dd.plans.map(p => p.name.toUpperCase())); if (used.has(name.toUpperCase())) { let n = 2; while (used.has((name + ' (' + n + ')').toUpperCase())) n++; name += ' (' + n + ')'; }
+      dd.plans.unshift({ id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, t: Date.now(), j }); commit(dd, 'Saved as “' + name + '”' + (cs ? ' — on the account of ' + cs : ' — on this device only'));
+    } }, 'Save as new plan');
+    const rows = d.plans.map(p => {
+      const w = (p.j && p.j.waypoints) || [], sum = (p.j && p.j.name ? p.j.name : '—') + ' · ' + w.length + ' pts · ' + plansWhen(p.t);
+      const two = (btn, ask, fn) => { const t0 = btn.textContent; btn.onclick = () => { if (btn._a) { btn._a = false; clearTimeout(btn._t); btn.textContent = t0; fn(); } else { btn._a = true; btn.textContent = ask; btn._t = setTimeout(() => { btn._a = false; btn.textContent = t0; }, 3500); } }; return btn; };
+      const open = h('button', { class: 'btn sm', type: 'button', onclick: () => { PERR = ''; try { const r = readPlan(JSON.stringify(p.j), p.name); r.acct = true; PENDING = r; } catch (e) { PENDING = null; PERR = e.message; } ctx.redraw(); } }, 'Open');
+      const over = two(h('button', { class: 'btn ghost sm', type: 'button', title: 'Replace this plan with the route and settings on the screen now' }, 'Overwrite'), 'Sure?', () => { const j = snap(); if (!j) return; const dd = plansLoad(), q = dd.plans.find(x => x.id === p.id); if (!q) return; q.j = j; q.t = Date.now(); commit(dd, '“' + q.name + '” updated.'); });
+      const ren = h('button', { class: 'btn ghost sm', type: 'button', onclick: () => { const v = (prompt('New name for this plan', p.name) || '').trim().slice(0, 30); if (!v) return; const dd = plansLoad(), q = dd.plans.find(x => x.id === p.id); if (!q) return; q.name = v; q.t = Date.now(); commit(dd, 'Renamed to “' + v + '”.'); } }, 'Rename');
+      const del = two(h('button', { class: 'btn ghost sm', type: 'button', 'aria-label': 'Delete ' + p.name }, 'Delete'), 'Sure?', () => { const dd = plansLoad(); dd.plans = dd.plans.filter(x => x.id !== p.id); dd.del[p.id] = Date.now(); commit(dd, '“' + p.name + '” deleted.'); });
+      return h('div', { class: 'pl-row' }, h('b', { class: 'pl-nm' }, p.name), h('span', { class: 'pl-sub' }, sum), open, over, ren, del);
+    });
+    const kids = [h('div', { class: 'ter-hint' }, 'Keep several routes with all their Navigation settings, named PLAN 1, PLAN 2 … ' + (cs ? 'They are saved on the account of ' + cs + ' and follow you to any device you sign in on (the PIN must be turned on for this device; they are encrypted before they leave it).' : 'No callsign is signed in, so they stay on this device only — sign in (profile chip, top right) to keep them on your account.')),
+      h('div', { class: 'ter-act' }, nm, addBtn), rows.length ? h('div', { class: 'pl-list' }, rows) : h('div', { class: 'ter-hint' }, 'No saved plans yet.')];
+    if (PERR) kids.push(h('div', { class: 'msg e', role: 'alert' }, PERR));
+    if (PENDING && PENDING.acct) kids.push(h('div', { class: 'msg w' }, 'Plan “' + PENDING.fname + '”: ' + (PENDING.j.name || '') + ' — ' + PENDING.wps.length + ' waypoints (' + PENDING.wps.map(p => p.name || '?').join(' → ') + '). This replaces the route and settings now on the screen.'),
+      h('div', { class: 'ter-act' }, h('button', { class: 'btn', type: 'button', onclick: () => applyPlan(ctx, PENDING) }, 'Replace current plan'), h('button', { class: 'btn ghost', type: 'button', onclick: () => { PENDING = null; ctx.redraw(); } }, 'Cancel')));
+    return det('plans', 'My plans · PLAN 1, PLAN 2 … (saved to your account)', kids);
+  }
   function filePanel(ctx) {
     const kids = [h('div', { class: 'ter-hint' }, 'Save the route and every Navigation setting (and the terrain profile, if it was read for this route) as a small file you can keep, send or open on another device. Opening a file replaces the current route and settings.'),
       h('div', { class: 'ter-act' }, h('button', { class: 'btn', type: 'button', onclick: () => {
         const j = planJson(ctx), nm = 'au23a-nav-' + j.name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) + '-' + j.saved.slice(0, 10) + '.json'; download(nm, JSON.stringify(j, null, 1)); toast('Plan saved: ' + nm); } }, 'Save plan file'),
       h('button', { class: 'btn ghost', type: 'button', onclick: () => pickFile('.json,application/json', (t, fn) => { PERR = ''; PENDING = null; try { if (t == null) throw new Error('the file could not be read'); PENDING = readPlan(t, fn); } catch (e) { PERR = e.message; } ctx.redraw(); }) }, 'Open plan file…'))];
     if (PERR) kids.push(h('div', { class: 'msg e', role: 'alert' }, PERR));
-    if (PENDING) kids.push(h('div', { class: 'msg w' }, 'File “' + PENDING.fname + '”: ' + (PENDING.j.name || 'plan') + ' — ' + PENDING.wps.length + ' waypoints (' + PENDING.wps.map(p => p.name || '?').join(' → ') + '), saved ' + String(PENDING.j.saved || '').slice(0, 16).replace('T', ' ') + ' UTC. This replaces the route and settings now on the screen.'),
+    if (PENDING && !PENDING.acct) kids.push(h('div', { class: 'msg w' }, 'File “' + PENDING.fname + '”: ' + (PENDING.j.name || 'plan') + ' — ' + PENDING.wps.length + ' waypoints (' + PENDING.wps.map(p => p.name || '?').join(' → ') + '), saved ' + String(PENDING.j.saved || '').slice(0, 16).replace('T', ' ') + ' UTC. This replaces the route and settings now on the screen.'),
       h('div', { class: 'ter-act' }, h('button', { class: 'btn', type: 'button', onclick: () => applyPlan(ctx, PENDING) }, 'Replace current plan'), h('button', { class: 'btn ghost', type: 'button', onclick: () => { PENDING = null; ctx.redraw(); } }, 'Cancel')));
     return det('file', 'Plan file · save / open', kids);
   }
@@ -23123,7 +23166,7 @@ const NAVX = (function () {
   function panel(ctx) {
     const wrap = h('div', { class: 'nx-wrap' }), ter = TERR.state().data, fresh = !!ter && ter.key === TERR.routeKey(ctx.wps, ter.w);
     DEB.an = null; const deb = debPanel(ctx, ter, fresh); DEB.an = deb.__a; syncLayer(DEB.an);
-    wrap.append(filePanel(ctx), deb, v3Panel(ctx), linksPanel(ctx)); return wrap;
+    wrap.append(plansPanel(ctx), filePanel(ctx), deb, v3Panel(ctx), linksPanel(ctx)); return wrap;
   }
   return { panel, parseTrack, analyse, readPlan, planJson, state: { DEB, V3, OPEN } };
 }());
