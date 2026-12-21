@@ -30524,7 +30524,7 @@ const WBUI = (function () {
     if (full) {
       btnDel = h('button', { type: 'button', class: 'btn wbx-mini', id: pre + '-del' }, 'Delete');
       let armed = false, tm = 0; btnDel.onclick = () => { const r = mcFind(sel.value); if (!r || !r.user) return; if (!armed) { armed = true; btnDel.textContent = 'Delete “' + r.n + '”? Press again'; tm = setTimeout(() => { armed = false; btnDel.textContent = 'Delete'; }, 4000); return; } clearTimeout(tm); armed = false; btnDel.textContent = 'Delete'; mcDelete(r.id); say({ ok: true, msg: 'Deleted “' + r.n + '”.' }); refreshInputs(); changed(); };
-      kids[2].append(' ', btnDel);
+      kids[2].append(document.createTextNode(' '), btnDel);
       name = h('input', { type: 'text', class: 'wbx-in wbx-name', id: pre + '-name', maxlength: 60, placeholder: 'Name of my configuration', 'aria-label': 'Name of the configuration to save' });
       cLoad = h('input', { type: 'checkbox', id: pre + '-sload', checked: '' }); cFr = h('input', { type: 'checkbox', id: pre + '-sfr' });
       const btnSave = h('button', { type: 'button', class: 'btn', id: pre + '-save' }, 'Save what is on the screen');
@@ -30538,7 +30538,7 @@ const WBUI = (function () {
         h('div', { class: 'wbx-r wbx-sub' }, btnExport, ' ', btnImport, file));
     } else {
       btnSaveFuel = h('button', { type: 'button', class: 'btn', id: pre + '-savefuel' }, 'Save the fuel plan on the screen into this configuration');
-      btnSaveFuel.onclick = act(() => mcSaveFuel(sel.value)); kids[2].append(' ', btnSaveFuel);
+      btnSaveFuel.onclick = act(() => mcSaveFuel(sel.value)); kids[2].append(document.createTextNode(' '), btnSaveFuel);
     }
     kids.push(msg);
     kids.push(h('div', { class: 'wbx-note' }, full
