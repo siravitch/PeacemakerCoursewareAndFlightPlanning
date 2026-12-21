@@ -23493,7 +23493,6 @@ MODS.photo = (function () {
       try {
         const pr = parseLines(M.inputs.lns.value, M.inputs.grid.value), pts = []; pr.lines.forEach(l => pts.push({ lat: l.start[0], lon: l.start[1] }, { lat: l.end[0], lon: l.end[1] }));
         if (pts.length) M.lpt.set(pts, true);
-        const ip = String(M.inputs.ipc.value || '').trim() && MGRS.parse(M.inputs.ipc.value, M.inputs.grid.value); if (ip && !ip.err) M.aip.set([{ lat: ip.lat, lon: ip.lon }], true);
       } catch (e) { /* start empty */ }
     }
     App.syncEditors(M); if (!init) setTimeout(() => { if (App.active === 'photo') App.fit(false); }, 120); };
@@ -23508,7 +23507,7 @@ MODS.photo = (function () {
   M.aip = new PointsEditor({ id: 'rap', min: 1, max: 1, names: false, tag: () => ({ cls: 's', text: 'IP' }), defName: () => 'IP', onChange: () => M.touch() });
   M.editors = [M.poly, M.ip, M.tgt, M.mav, M.mtg, M.dat, M.lpt, M.aip]; M.geoTitle = 'Target area · IP · target · datum';
   M.geoNote = 'Only the editors of the chosen <b>mission type</b> are shown: the target <b>area</b> (AP survey, when the lines are generated from an area — otherwise type them under Mission order), <b>IP</b> and <b>target</b> (FLIR run), <b>aircraft start</b> and <b>target start</b> (moving target) or the <b>datum / commence-search point</b> (search).';
-  M.activeEditors = () => ({ ap: M.src === 'area' ? [M.poly] : (M.src === 'map' ? [M.lpt, M.aip] : []), flir: [M.ip, M.tgt], mov: [M.mav, M.mtg], srch: [M.dat] }[M.mt] || [M.poly]);
+  M.activeEditors = () => ({ ap: M.src === 'area' ? [M.poly] : (M.src === 'map' ? [M.lpt] : []), flir: [M.ip, M.tgt], mov: [M.mav, M.mtg], srch: [M.dat] }[M.mt] || [M.poly]);
   M.setMt = (val, m, init) => { M.mt = val; App.syncEditors(M); if (!init) setTimeout(() => { if (App.active === 'photo') App.fit(false); }, 120); };
   M.defaultGeo = () => {
     M.poly.set([[11.640, 99.770], [11.645, 99.822], [11.610, 99.829], [11.604, 99.778]], true);
@@ -23518,10 +23517,10 @@ MODS.photo = (function () {
     M.mtg.set([{ name: 'Target start', lat: tg[0], lon: tg[1] }], true);
     { const a = C.destination(C.destination(tg, 180, 4000), 270, 3500); M.mav.set([{ name: 'Aircraft start', lat: a[0], lon: a[1] }], true); }
     M.dat.set([{ name: 'Datum', lat: 11.70, lon: 99.74 }], true);
-    /* the printed example of the Phase Manual p.306 for the click-on-the-map source: 4 lines 1 km apart + IP (drag the pins to change) */
+    /* the printed example of the Phase Manual p.306 for the click-on-the-map source: 4 lines 1 km apart (drag the pins to change) — the IP is computed on the line A track */
     try {
       const pr = parseLines('760910 760810\n750810 750910\n740910 740810\n730810 730910', '47PNN'), pts = []; pr.lines.forEach(l => pts.push({ lat: l.start[0], lon: l.start[1] }, { lat: l.end[0], lon: l.end[1] }));
-      M.lpt.set(pts, true); const ip = MGRS.parse('760965', '47PNN'); M.aip.set([{ lat: ip.lat, lon: ip.lon }], true);
+      M.lpt.set(pts, true);
     } catch (e) { /* no example points */ }
   };
   const isO = r => r.mode === 'o', isMan = r => r.hdgMode === 'man', isArea = r => r.src === 'area';
@@ -23535,9 +23534,9 @@ MODS.photo = (function () {
     apSec({ t: 'Mission order', open: true, fields: [
       { k: 'src', l: 'Flight lines from', t: 'sel', v: 'lines', wide: true, opts: [['lines', 'Mission order — start and end of each line (MGRS)'], ['map', 'Click on the map — start and end of each line'], ['area', 'Target area — generate the lines from a polygon']], onset: (val, m, init) => { M.setSrc(val, m, init); } },
       { k: 'grid', l: 'Default 100 km square', t: 'txt', v: '47PNN', ph: '47PNN', show: r => r.src === 'lines', hint: 'for short coordinates' },
-      { k: 'ipc', l: 'IP', t: 'txt', v: '760965', ph: 'MGRS — empty = no IP', show: r => r.src === 'lines' },
-      { k: 'lns', l: 'Flight lines — start, end (one line per row, in the order flown)', t: 'area', rows: 7, v: '760910 760810\n750810 750910\n740910 740810\n730810 730910', wide: true, show: r => r.src === 'lines', ph: '760910 760810' }],
-      note: 'Type the lines as the mission order gives them. A coordinate is <b>MGRS</b> (<b>47PNN 760910</b>, <b>47P NN 760 910</b>, or just <b>760910</b> with the default square above) or <b>lat, lon</b> in decimal degrees (then separate start and end with <b>→</b>). 4, 6, 8 or 10 digits. The default is the printed example of the Phase Manual p.306 (4 lines 1 km apart, IP 47PNN 760965).' }),
+      { k: 'lns', l: 'Flight lines — start, end (one line per row, in the order flown)', t: 'area', rows: 7, v: '760910 760810\n750810 750910\n740910 740810\n730810 730910', wide: true, show: r => r.src === 'lines', ph: '760910 760810' },
+      { k: 'ipd', l: 'IP — distance before the start of line A', u: 'km', v: 5, min: 0, max: 100, step: 0.1, hint: 'on the line A track, extended backwards · 0 = no IP' }],
+      note: 'Type the lines as the mission order gives them. A coordinate is <b>MGRS</b> (<b>47PNN 760910</b>, <b>47P NN 760 910</b>, or just <b>760910</b> with the default square above) or <b>lat, lon</b> in decimal degrees (then separate start and end with <b>→</b>). 4, 6, 8 or 10 digits. The default is the printed example of the Phase Manual p.306 (4 lines 1 km apart). The <b>IP</b> is not typed: the planner puts it on the <b>track of line A extended backwards</b> (the same track), the distance below it before the start of line A (default 5 km, the SOP minimum of 3 NM; the printed example has 5.5 km).' }),
     apSec({ t: 'Camera', open: true, fields: [
       { k: 'camp', l: 'Camera preset', t: 'sel', v: 'custom', wide: true, opts: [['custom', 'Custom — type the sensor data below'], ['d750', 'NIKON D750 (35.9 × 24 mm, 6016 × 4016 px)'], ['h4d60', 'Hasselblad H4D-60 (53.7 × 40.2 mm, 8956 × 6708 px)'], ['h4d50', 'Hasselblad H4D-50 (49.1 × 36.8 mm, 8176 × 6132 px)'], ['h4d40', 'Hasselblad H4D-40 (43.9 × 32.9 mm, 7304 × 5480 px)'], ['h4d31', 'Hasselblad H4D-31 (44.0 × 33.0 mm, 6496 × 4872 px)']],
         onset: (val, m, init) => { if (init) return; const P = CAM_PRESETS[val]; if (!P) return; ['sx', 'sy', 'px', 'py'].forEach(k => { m.inputs[k].value = P[k]; }); m.inputs.orient.value = 'w'; } },
@@ -23715,16 +23714,12 @@ MODS.photo = (function () {
         }
       }
     });
-    /* IP → first line (mission-order mode) */
+    /* IP → first line: the IP lies on the track of line A extended backwards (the same track), v.ipd km before the line start; 0 = no IP */
     let entry = null;
-    const ipTxt = v.src === 'map' ? '' : String(v.ipc || '').trim(), ipMap = v.src === 'map' && M.aip.pts[0];
-    if (lineMode && (ipTxt || ipMap)) {
-      const ip = ipMap ? { lat: ipMap.lat, lon: ipMap.lon } : MGRS.parse(ipTxt, v.grid);
-      if (ip.err) parseErr.push('IP: “' + ipTxt + '” is not a valid coordinate.');
-      else {
-        const l1 = lines[0], xy = F0.toXY([ip.lat, ip.lon]), tc = LCh.brg(xy, l1.s), w = wt(tc), d = LCh.dist(xy, l1.s);
-        entry = { ll: [ip.lat, ip.lon], xy, tc, th: w.th, gs: w.gs, dist: d, t: d / (w.gs * KT), mis: Math.abs(LCh.n180(tc - l1.tc)), ok: w.ok };
-      }
+    const ipDm = Math.max(0, +v.ipd || 0) * 1000;
+    if (ipDm > 0) {
+      const l1 = lines[0], xy = [l1.s[0] - ipDm * l1.ux, l1.s[1] - ipDm * l1.uy], ll = toLL(xy), tc = l1.tc, w = wt(tc);
+      entry = { ll, xy, tc, th: w.th, gs: w.gs, dist: ipDm, t: ipDm / (w.gs * KT), mis: 0, ok: w.ok };
     }
     const entryT = entry ? entry.t : 0, entryLen = entry ? entry.dist : 0;
     const totalLen = lineLen + turnLen + entryLen, tFlight = lineTime + turnTime + entryT;
@@ -23767,12 +23762,12 @@ MODS.photo = (function () {
     let sideMin = null;
     if (lineMode) {
       for (let i = 1; i < lines.length; i++) { const pl = lines[i - 1], l = lines[i]; if (Math.abs(LCh.n180(l.tc - (pl.tc + 180))) < 25 || Math.abs(LCh.n180(l.tc - pl.tc)) < 25) { const dd = Math.abs(LCh.offs(l.s, pl.e, pl.tc)); if (dd > 30) { const sl = (1 - dd / W) * 100; sideMin = sideMin == null ? sl : Math.min(sideMin, sl); } } }
-      msgs.push(MSG('i', 'Mission order: ' + lines.length + ' flight lines from the ' + (v.src === 'map' ? 'points on the map' : 'coordinates typed') + (entry ? ' · IP ' + fmtM(entry.ll) : '') + '. Airspeed ' + v.gs + ' kt TAS' + (v.ws > 0 ? ', wind ' + pad3(v.wd) + '°/' + v.ws + ' kt' : ', no wind') + '.'));
+      msgs.push(MSG('i', 'Mission order: ' + lines.length + ' flight lines from the ' + (v.src === 'map' ? 'points on the map' : v.src === 'area' ? 'the target area' : 'coordinates typed') + (entry ? ' · IP ' + fmtM(entry.ll) : '') + '. Airspeed ' + v.gs + ' kt TAS' + (v.ws > 0 ? ', wind ' + pad3(v.wd) + '°/' + v.ws + ' kt' : ', no wind') + '.'));
       if (sideMin != null && sideMin < 0) msgs.push(MSG('w', 'Adjacent lines are ' + fmt(-sideMin, 0) + ' % of a strip wider than the footprint: there is a gap between strips (strip width ' + Math.round(W) + ' m).'));
       else if (sideMin != null && sideMin < v.so) msgs.push(MSG('w', 'Planned side lap is only ' + fmt(sideMin, 0) + ' % at its smallest, below the ' + v.so + ' % set under Mission.'));
     } else msgs.push(MSG('i', 'Line heading ' + pad3(hdg) + '° / ' + pad3(hdg + 180) + '° (' + (v.hdgMode === 'auto' ? 'longest edge' : 'manual') + ') · spacing ' + fmt(S0, 0) + ' m · photo base ' + fmt(B, 0) + ' m.'));
     if (entry) {
-      if (entry.dist < 5000) msgs.push(MSG('w', 'The IP is ' + fmt(entry.dist / 1000, 1) + ' km from the start of line ' + lines[0].name + ' — the SOP wants the IP at least 3 NM (5 km) from the target.'));
+      if (entry.dist < 4999.5) msgs.push(MSG('w', 'The IP is ' + fmt(entry.dist / 1000, 1) + ' km from the start of line ' + lines[0].name + ' — the SOP wants the IP at least 3 NM (5 km) from the target: increase the IP distance.'));
       if (entry.mis > 10) msgs.push(MSG('w', 'IP → line ' + lines[0].name + ' start is on ' + pad3(entry.tc) + '° but line ' + lines[0].name + ' runs ' + pad3(lines[0].tc) + '° (' + Math.round(entry.mis) + '° off): the approach is not lined up with the line.'));
       if (!entry.ok) msgs.push(MSG('w', 'No heading holds the IP → line ' + lines[0].name + ' course in this wind.'));
     }
