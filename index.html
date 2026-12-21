@@ -31870,7 +31870,15 @@ const WBUI = (function () {
       grp('Aircraft', 'อากาศยาน', mk('wt', 'Weights', ['lb', 'kg']), mk('fuel', 'Fuel', ['lb', 'kg', 'gal']), h('label', { class: 'wbx-unit' }, 'Fuel type', ft), dl, lg));
   }
   function build() {
-    const root = $('#wb'); if (!root || R.built) return; R.built = true; load();
+    const root = $('#wb'); if (!root || R.built) return; R.built = true;
+    try { buildMain(root); } catch (e) {      // a failure while drawing must never leave a blank page that cannot be retried: show what failed (and let the next visit try again)
+      R.built = false; try { console.error('W&B build failed', e); } catch (e2) { /* ignore */ }
+      const box = h('div', { class: 'wbx-note' }, 'W&B could not open. Take a screenshot of this box and send it.\n' + (e && e.message ? e.message : String(e)) + '\n' + String((e && e.stack) || '').split('\n').slice(0, 7).join('\n') + '\n\n' + navigator.userAgent);
+      box.style.cssText = 'margin:16px;padding:14px;border:1px solid #e5584f;border-radius:8px;color:#ffb4ae;white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,Menlo,monospace'; root.replaceChildren(box);
+    }
+  }
+  function buildMain(root) {
+    load();
     R.ba = h('button', { type: 'button', class: 'btn wbx-vb', id: 'wbx-v-ac', onclick: () => { setView('ac'); changed(); } }, 'Aircraft Empty Weights');
     R.bw = h('button', { type: 'button', class: 'btn wbx-vb', id: 'wbx-v-wb', onclick: () => { setView('wb'); changed(); } }, 'Weight & Balance');
     R.bf = h('button', { type: 'button', class: 'btn wbx-vb', id: 'wbx-v-fuel', onclick: () => { setView('fuel'); changed(); } }, 'Fuel · BINGO · JOKER');
