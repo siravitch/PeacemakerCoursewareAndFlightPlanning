@@ -3157,6 +3157,7 @@ html[data-home="1"] #navhub{display:none}
 .fl-c .b{border-top:.15mm dotted #999;font-size:2.6mm}
 .fl-c.nm .t{font-weight:700;font-size:3.2mm}.fl-c.nm.sm .t{font-size:2.5mm}.fl-c.nm .b{font-size:2.3mm;color:#333}
 .fl-c.crs .t{color:#c00000;font-weight:700}
+.fl-c.mor .b{font-size:2.3mm;font-weight:700;letter-spacing:.1mm}
 .fl-c.lo .b{color:#c00000;font-weight:700}
 .fl-c.z{background:#eef2f7}
 .fl-c.c0{background:#fce4d6}.fl-c.c1{background:#c9f7de}.fl-c.c2{background:#d9e2f3}.fl-c.c3{background:#fff59a}.fl-c.c4{background:#e6dcf5}.fl-c.c5{background:#fbd5dc}.fl-c.c6{background:#fde9c8}
@@ -38473,11 +38474,12 @@ const App = (function () {
          engine (C.navProfile: climb / cruise / descent, wind, fuel); radio frequencies and navaids of the airfields from APT_DIR. A4 landscape sheet = two cards side by side (cut line between). ---- */
   const FLOG = (function () {
     const KEY = 'au23a.flog.v1';
-    const DEF = () => ({ src: 'nav', ac: 'AU-23A', tail: '', pilot: '', alt: '', altR: '', fromT: '', toT: '', rEtd: '', rFob: '', left: 'out', right: 'ret', cut: true, pts: { TOC: false, TOD: false, ETP: false, PNR: false }, pk: {}, manFrom: '', man: [{ n: '', mc: '', d: '' }, { n: '', mc: '', d: '' }, { n: '', mc: '', d: '' }], ov: {} });
+    const DEF = () => ({ src: 'nav', ac: 'AU-23A', tail: '', pilot: '', copilot: '', v: 2, alt: '', altR: '', fromT: '', toT: '', rEtd: '', rFob: '', left: 'out', right: 'out', cut: true, pts: { TOC: false, TOD: false, ETP: false, PNR: false }, pk: {}, manFrom: '', man: [{ n: '', mc: '', d: '' }, { n: '', mc: '', d: '' }, { n: '', mc: '', d: '' }], ov: {} });
     let S = DEF(), saveT = 0, prevBox = null, stBox = null, ovBox = null, manBox = null, ptsBox = null, ptsSig = '', M = { out: null, ret: null, err: '', info: '' };
     function load() {
       S = DEF(); let j = null; try { j = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { /* ignore */ }
       if (j && typeof j === 'object') Object.keys(S).forEach(k => { if (k in j && typeof j[k] === typeof S[k]) S[k] = j[k]; });
+      if (!j || j.v !== 2) { if (S.right === 'ret') S.right = 'out'; S.v = 2; }          // v2: both cards = the same route (pilot / co-pilot); the old default put the reversed route on the right
       if (!Array.isArray(S.man) || !S.man.length) S.man = DEF().man;
     }
     function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* ignore */ } }, 300); }
@@ -38682,25 +38684,50 @@ const App = (function () {
     /* ---- the card ---- */
     const cell = (t, b, cls) => h('div', { class: 'fl-c' + (cls ? ' ' + cls : '') }, h('span', { class: 't' }, t == null ? '' : String(t)), h('span', { class: 'b' }, b == null ? '' : String(b)));
     const dcell = (t, b, z) => { const c = cell(t, b, 'dg' + (z ? ' ' + z : '')); c.append(h('i', { class: 'dgl', html: '<svg viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="0" y1="100" x2="100" y2="0" stroke="#000" stroke-width="1" vector-effect="non-scaling-stroke"/></svg>' })); return c; };
-    const NAVT = [['VOR', ['VOR/DME', 'DVOR/DME', 'VOR']], ['ILS', ['ILS LLZ']], ['TAC', ['TACAN', 'TAC']], ['NDB', ['NDB']]], COMT = ['ATIS', 'APP', 'TWR', 'GND'];
-    function blockOf(ic, cap) {                                           // the NAV / COMM list of an airfield for the table's lower part (destination, alternates)
+    /* NAV / COMM list of an airfield for the lower part of the table (as in the paper log): VOR · DME · NDB(ADF) · ILS (with runway) · TACAN, and ATIS / APP / TWR / GND (+ DEP / ARR / DEL).
+       Where the ident of the station is known (GPS 296 database: VORs, TACAN PCK, some NDBs) the lower line of the NAV cell is its Morse code. */
+    const MORSE = { A: '.-', B: '-...', C: '-.-.', D: '-..', E: '.', F: '..-.', G: '--.', H: '....', I: '..', J: '.---', K: '-.-', L: '.-..', M: '--', N: '-.', O: '---', P: '.--.', Q: '--.-', R: '.-.', S: '...', T: '-', U: '..-', V: '...-', W: '.--', X: '-..-', Y: '-.--', Z: '--..' };
+    const morse = id => String(id || '').toUpperCase().split('').map(c => MORSE[c] || '').filter(Boolean).join(' ');
+    function identOf(ic, kind, val) {
+      let G; try { G = GPS_DB; } catch (e) { return ''; }
+      const a = (G.A || []).find(x => x[0] === ic); if (!a) return '';
+      const near = (G.N || []).filter(n => gcNm(a[2], a[3], n[4], n[5]) <= 8);
+      const f = near.find(n => kind === 'NDB' ? n[2] === 'NDB' && parseFloat(n[3]) === parseFloat(val) : kind === 'TAC' ? n[6] === 'TACAN' && String(n[3]).toUpperCase().indexOf(String(val).toUpperCase()) >= 0 : n[2] === 'VOR' && n[6] !== 'TACAN' && String(n[3]).indexOf(val) === 0);
+      return f ? f[0] : '';
+    }
+    function navItems(ic) {                                               // [top, bottom, morse?, priority] — priority: the lowest is dropped first when the table is short of rows
+      const d = D(), a = d && d.apt[ic]; if (!a) return [];
+      const get = l => { const f = a.f.find(x => x[0] === l); return f ? String(f[1]) : ''; }, parts = t => t.split('/').map(x => x.trim()).filter(Boolean);
+      const it = [], vp = parts(get('VOR/DME') || get('DVOR/DME') || get('VOR')), vor = vp.find(x => /^1(0[89]|1[0-7])\.\d{1,2}$/.test(x)), dme = vp.find(x => /^\d{2,3}[XY]$/i.test(x));
+      const vid = vor ? identOf(ic, 'VOR', vor) : '';
+      if (vor) it.push(vid ? ['VOR ' + vor, morse(vid), 1, 5] : ['VOR', vor, 0, 5]);
+      if (dme) it.push(vid ? ['DME ' + dme, morse(vid), 1, 1] : ['DME', dme, 0, 1]);
+      const nd = (parts(get('NDB'))[0] || '').replace(/[^\d.]/g, ''); if (nd) { const id = identOf(ic, 'NDB', nd); it.push(id ? ['NDB ' + nd, morse(id), 1, 5] : ['NDB', nd, 0, 5]); }
+      parts(get('ILS LLZ')).slice(0, 2).forEach((t, i) => { const m = t.match(/(\d{3}\.\d{1,2})\s*(?:\(([^)]+)\))?/); if (m) it.push(['ILS' + (m[2] ? ' RW' + m[2].replace(/^RWY?\s*/i, '') : ''), m[1], 0, i ? 2 : 4]); });
+      const tc = parts(get('TACAN') || get('TAC'))[0]; if (tc) { const id = identOf(ic, 'TAC', tc); it.push(id ? ['TAC ' + tc, morse(id), 1, 5] : ['TAC', 'CH' + tc.replace(/^CH\s*/i, ''), 0, 5]); }
+      return it;
+    }
+    const COMT = ['ATIS', 'APP', 'TWR', 'GND', 'DEP', 'ARR', 'DEL'];
+    function blockOf(ic, cap) {                                           // the NAV / COMM list of an airfield for the table's lower part (departure, destination, alternates)
       const d = D(); if (!d || !d.apt[ic]) return null;
-      const nav = [], comm = [];
-      NAVT.forEach(n => { for (let i = 0; i < n[1].length; i++) { const v = fval(ic, n[1][i]); if (v) { nav.push([n[0], v]); break; } } });
+      let nav = navItems(ic); const comm = [];
       COMT.forEach(l => { const v = fval(ic, l, true); if (v) comm.push([l, v]); });
       const k = Math.min(cap, Math.max(nav.length, comm.length)); if (!k) return null;
-      return { ic, nav: nav.slice(0, k), comm: comm.slice(0, k), k };
+      while (nav.length > k) { let lo = 0; nav.forEach((x, i) => { if (x[3] <= nav[lo][3]) lo = i; }); nav.splice(lo, 1); }
+      return { ic, nav, comm: comm.slice(0, k), k };
     }
     const splitNav = s => { const t = String(s || '').trim(); if (t.indexOf('|') > 0) { const q = t.split('|').map(x => x.trim()); return [q[0], q.slice(1).join(' ')]; } const sp = t.indexOf(' '); return sp < 0 ? [t, ''] : [t.slice(0, sp), t.slice(sp + 1)]; };
-    function cardEl(m) {
-      const H = m.hdr, lab = (t, w) => h('div', { class: 'fl-l' + (w ? ' w' : '') }, t), val = (t, c) => h('div', { class: 'fl-v' + (c ? ' ' + c : '') }, h('span', null, t || ''));
+    function cardEl(m, side) {
+      const same = S.left === S.right, cop = same && side === 'R', H = m.hdr, lab = (t, w) => h('div', { class: 'fl-l' + (w ? ' w' : '') }, t), val = (t, c) => h('div', { class: 'fl-v' + (c ? ' ' + c : '') }, h('span', null, t || ''));
       const th = (a, b) => h('div', { class: 'fl-th' }, h('span', null, a), h('em', null, b));
       /* one colour per airfield (as in the paper log): departure peach, destination mint, then the alternates and any other field on the route */
       const alts = (String(H.alt || '').toUpperCase().match(/VT[A-Z]{2}/g) || []).filter((x, i, a) => a.indexOf(x) === i).slice(0, 2);
       const cm = {}; let nc = 0; const give = (ic, k) => { if (ic && cm[ic] == null) cm[ic] = k != null ? k : 2 + (nc++ % 5); };
       give(m.dep, 0); give(m.dst, 1); alts.forEach(x => give(x)); m.rows.forEach(r => give(r.ap));
       const specs = m.rows.map(r => ({ r }));
-      [m.dep, m.dst].concat(alts).filter((x, i, a) => x && a.indexOf(x) === i).forEach((ic) => { const bl = blockOf(ic, 4); if (bl) for (let k = 0; k < bl.k; k++) specs.push({ b: bl, k }); });
+      { const lst = [m.dep, m.dst].concat(alts).filter((x, i, a) => x && a.indexOf(x) === i); let bls = [];
+        for (let cap = 6; cap >= 3; cap--) { bls = lst.map(ic => blockOf(ic, cap)).filter(Boolean); if (specs.length + bls.reduce((t, b) => t + b.k, 0) <= 22) break; }          // fewest rows per field only when the table would not fit
+        bls.forEach(bl => { for (let k = 0; k < bl.k; k++) specs.push({ b: bl, k }); }); }
       while (specs.length > 22 && specs[specs.length - 1].b) specs.pop();
       const n = Math.max(15, specs.length);
       const body = h('div', { class: 'fl-rows', style: 'grid-template-rows:repeat(' + n + ',1fr)' });
@@ -38722,7 +38749,7 @@ const App = (function () {
         } else if (sp) {
           const bl = sp.b, k = sp.k, col = 'c' + cm[bl.ic], nv = bl.nav[k], cv = bl.comm[k];
           c = [h('div', { class: 'fl-c nm one ' + col + (k < bl.k - 1 ? ' nb' : '') }, h('span', { class: 't' }, k === 0 ? bl.ic : ''), h('span', { class: 'b' })),
-            nv ? cell(nv[0], nv[1], col) : cell('', '', z), cv ? cell(cv[0], cv[1], col) : cell('', '', z),
+            nv ? cell(nv[0], nv[1], col + (nv[2] ? ' mor' : '')) : cell('', '', z), cv ? cell(cv[0], cv[1], col) : cell('', '', z),
             cell('', '', z), cell('', '', z), dcell('', '', z), cell('', '', 'eta'), cell('', '', z), i === n - 1 ? cell('TOTAL', m.fTrip, K('tot')) : cell('', '', z), cell('', '', K('act'))];
         } else {
           c = [cell('', '', z), cell('', '', z), cell('', '', z), cell('', '', z), cell('', '', z), dcell('', '', z), cell('', '', 'eta'), cell('', '', z), i === n - 1 ? cell('TOTAL', m.fTrip, K('tot')) : cell('', '', z), cell('', '', K('act'))];
@@ -38734,15 +38761,15 @@ const App = (function () {
         h('div', { class: 'fl-prg' }, ['IDENT', 'POSITION', 'TIME', 'ALT', 'IFR/VFR', 'EST NEXT FIX', 'NAME OF REPTG PT'].map(t => h('div', { class: 'fl-pt' }, t)),
           Array.from({ length: 14 }, () => h('div', { class: 'fl-pc' }))));
       return h('div', { class: 'fl-card' },
-        h('div', { class: 'fl-bar' }, h('b', null, (m.rev ? 'RETURN' : 'OUTBOUND')), h('span', null, 'TAS ' + H.tas + ' kt · WIND ' + H.wind + ' · VAR ' + H.vr)),
-        h('div', { class: 'fl-hd' }, lab('AIRCRAFT TYPE AND NO.'), lab('PILOT'), lab('FROM'), lab('TO'), val(H.ac), val(H.pilot), val(H.from, 'b'), val(H.to, 'b'),
+        h('div', { class: 'fl-bar' }, h('b', null, (m.rev ? 'RETURN' : 'OUTBOUND') + (same ? (cop ? ' · CO-PILOT' : ' · PILOT') : '')), h('span', null, 'TAS ' + H.tas + ' kt · WIND ' + H.wind + ' · VAR ' + H.vr)),
+        h('div', { class: 'fl-hd' }, lab('AIRCRAFT TYPE AND NO.'), lab(cop ? 'CO-PILOT' : 'PILOT'), lab('FROM'), lab('TO'), val(H.ac), val(cop ? S.copilot : H.pilot), val(H.from, 'b'), val(H.to, 'b'),
           lab('ALTERNATE', 1), lab('TOTAL DISTANCE (NM)', 1), lab('TAKE OFF TIME', 1), lab('TOTAL AMT. FUEL (' + H.unit + ')', 1), val(H.alt), val(H.total, 'b'), val(H.tot, 'b'), val(H.fuel, 'b')),
         h('div', { class: 'fl-tb' }, th('ROUTE', '(check point)'), th('NAV', 'type · freq'), th('RPT / COMM', 'unit · freq'), th('MAG CRS', 'MAG HDG'), th('LEG', 'REMAIN NM'), thd, th('ETA', 'ATA'), th('TAS', 'GS kt'), th('FUEL EST', 'leg · remain'), th('ACTUAL FUEL', 'remain'), body),
         pr);
     }
     const pickM = s => (s === 'out' ? M.out : s === 'ret' ? M.ret : null);
     function sheetEl() {
-      return h('div', { class: 'fl-sheet' }, [S.left, S.right].map(s => h('div', { class: 'fl-half' }, pickM(s) ? cardEl(pickM(s)) : null)), S.cut ? h('div', { class: 'fl-cut' }) : null);
+      return h('div', { class: 'fl-sheet' }, [S.left, S.right].map((s, i) => h('div', { class: 'fl-half' }, pickM(s) ? cardEl(pickM(s), i ? 'R' : 'L') : null)), S.cut ? h('div', { class: 'fl-cut' }) : null);
     }
 
     /* ---- screen: form + preview ---- */
@@ -38828,14 +38855,14 @@ const App = (function () {
           h('div', { class: 'fp-grid' }, [['TOC', 'TOC · top of climb (level off)'], ['TOD', 'TOD · top of descent'], ['ETP', 'ETP · equal time point'], ['PNR', 'PNR · point of no return']].map(q =>
             h('label', { class: 'fp-f chk wide' }, h('input', Object.assign({ type: 'checkbox', onchange: e => { S.pts = S.pts || {}; S.pts[q[0]] = e.target.checked; save(); drawPrev(); drawOv(); } }, S.pts && S.pts[q[0]] ? { checked: '' } : {})), h('span', null, q[1]))))),
         h('details', { class: 'fp-sec', open: '' }, h('summary', null, 'Flight'),
-          h('div', { class: 'fp-grid' }, fld('Aircraft type', txt('ac', 'AU-23A', true)), fld('Aircraft no.', txt('tail', '', true)), fld('Pilot', txt('pilot', 'e.g. S-VIT / P-THORN', true), null, true),
+          h('div', { class: 'fp-grid' }, fld('Aircraft type', txt('ac', 'AU-23A', true)), fld('Aircraft no.', txt('tail', '', true)), fld('Pilot (left card)', txt('pilot', 'e.g. S-VIT', true), null, true), fld('Co-pilot (right card)', txt('copilot', 'e.g. P-THORN', true), null, true),
             fld('FROM (blank = first point)', txt('fromT', '', true)), fld('TO (blank = last point)', txt('toT', '', true)),
             fld('Alternate · outbound', txt('alt', 'e.g. VTSE, VTPH', true), 'ICAO codes of airfields in the list add their radio frequencies'), fld('Alternate · return', txt('altR', 'e.g. VTPI, VTBD', true)),
             fld('Return take-off time', txt('rEtd', 'HH:MM', false), 'blank = no ETA on the return card'), fld('Return fuel on board', txt('rFob', '', false), 'blank = what is left at the end of the outbound leg'))),
         h('details', { class: 'fp-sec' }, h('summary', null, 'Nav aid and radio per check point (optional)'),
           h('div', { class: 'fl-ovn' }, 'Filled in for airfields on the route (first row = ground, last row = tower). Type over any box; clear it to go back to the automatic value.'), ovBox),
         h('details', { class: 'fp-sec', open: '' }, h('summary', null, 'Printing · A4 landscape'),
-          h('div', { class: 'fp-grid' }, fld('Left card', sel('left', [['out', 'Outbound'], ['ret', 'Return'], ['none', '— none —']])), fld('Right card', sel('right', [['ret', 'Return'], ['out', 'Outbound'], ['none', '— none —']])),
+          h('div', { class: 'fp-grid' }, fld('Left card', sel('left', [['out', 'Outbound'], ['ret', 'Return'], ['none', '— none —']])), fld('Right card', sel('right', [['out', 'Outbound'], ['ret', 'Return'], ['none', '— none —']])),
             h('label', { class: 'fp-f chk wide' }, h('input', Object.assign({ type: 'checkbox', onchange: e => { set('cut', e.target.checked); drawPrev(); } }, S.cut ? { checked: '' } : {})), h('span', null, 'Dashed cut line between the two cards')))));
       prevBox = h('div', { class: 'fl-prev-box' });
       const bar = h('div', { class: 'fp-bar' },
