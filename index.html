@@ -3138,26 +3138,33 @@ html[data-home="1"] #navhub{display:none}
 .fl-half{position:relative;width:148.5mm;height:210mm;flex:none;overflow:hidden}
 .fl-cut{position:absolute;left:148.5mm;top:0;bottom:0;border-left:.25mm dashed #bdbdbd;pointer-events:none}
 .fl-card{position:absolute;left:9.25mm;top:8mm;width:130mm;height:194mm;box-sizing:border-box;border:.35mm solid #000;display:flex;flex-direction:column;overflow:hidden;background:#fff}
-.fl-bar{display:flex;justify-content:space-between;align-items:center;background:#000;color:#fff;padding:0 1.6mm;height:5.2mm;flex:none;font-size:2.5mm;white-space:nowrap}
-.fl-bar b{font-size:2.9mm;letter-spacing:.06em}
+.fl-bar{display:flex;justify-content:space-between;align-items:center;background:#f0f0f0;color:#000;padding:0 1.6mm;height:4.6mm;flex:none;font-size:2.3mm;white-space:nowrap;border-bottom:.3mm solid #000}
+.fl-bar b{font-size:2.9mm;letter-spacing:.08em}
 .fl-hd{display:grid;grid-template-columns:34fr 30fr 33fr 33fr;flex:none;border-bottom:.3mm solid #000}
-.fl-l{font-size:1.9mm;color:#222;background:#dfe9df;padding:.2mm 1mm;border-right:.2mm solid #555;border-bottom:.2mm solid #555;white-space:nowrap;overflow:hidden;line-height:2.4mm}
+.fl-l.w{background:#fff}
+.fl-l{font-size:1.9mm;color:#222;background:#c6e0b4;padding:.2mm 1mm;border-right:.2mm solid #555;border-bottom:.2mm solid #555;white-space:nowrap;overflow:hidden;line-height:2.4mm}
 .fl-v{height:5.6mm;border-right:.2mm solid #555;border-bottom:.2mm solid #555;display:flex;align-items:center;justify-content:center;font-size:2.9mm;overflow:hidden;white-space:nowrap;padding:0 .6mm}
 .fl-v.b{font-weight:700;font-size:3.5mm}
 .fl-hd>:nth-child(4n){border-right:0}
-.fl-tb{display:grid;grid-template-columns:23fr 18fr 14fr 10fr 11fr 11fr 12fr 15fr 16fr;flex:1;min-height:0;grid-template-rows:auto 1fr}
+.fl-tb{display:grid;grid-template-columns:17fr 14fr 14fr 10fr 10fr 14fr 10fr 9fr 11fr 11fr;flex:1;min-height:0;grid-template-rows:auto 1fr}
 .fl-th{background:#e7e7e7;border-right:.2mm solid #555;border-bottom:.3mm solid #000;text-align:center;padding:.3mm .2mm;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
 .fl-th span{font-size:2.1mm;font-weight:700;line-height:2.5mm}.fl-th em{font-style:normal;font-size:1.6mm;color:#333;line-height:2mm;white-space:nowrap}
-.fl-th:nth-child(9){border-right:0}
-.fl-rows{grid-column:1/-1;display:grid;grid-template-columns:23fr 18fr 14fr 10fr 11fr 11fr 12fr 15fr 16fr;min-height:0}
+.fl-th:nth-child(10){border-right:0}
+.fl-rows{grid-column:1/-1;display:grid;grid-template-columns:17fr 14fr 14fr 10fr 10fr 14fr 10fr 9fr 11fr 11fr;min-height:0}
 .fl-c{border-right:.2mm solid #888;border-bottom:.2mm solid #888;display:flex;flex-direction:column;justify-content:stretch;min-height:0;min-width:0;overflow:hidden}
-.fl-c:nth-child(9n){border-right:0}
+.fl-c:nth-child(10n){border-right:0}
 .fl-c .t,.fl-c .b{flex:1;display:flex;align-items:center;justify-content:center;font-size:2.8mm;white-space:nowrap;overflow:hidden;min-height:0;padding:0 .4mm}
 .fl-c .b{border-top:.15mm dotted #999;font-size:2.6mm}
-.fl-c.nm .t{justify-content:flex-start;font-weight:700;font-size:3.2mm;padding-left:1mm}.fl-c.nm.sm .t{font-size:2.5mm}.fl-c.nm .b{justify-content:flex-start;padding-left:1mm;font-size:2.3mm;color:#333}
+.fl-c.nm .t{font-weight:700;font-size:3.2mm}.fl-c.nm.sm .t{font-size:2.5mm}.fl-c.nm .b{font-size:2.3mm;color:#333}
 .fl-c.crs .t{color:#c00000;font-weight:700}
 .fl-c.lo .b{color:#c00000;font-weight:700}
-.fl-c.eta{background:#fff6bf}.fl-c.act{background:#e1f3e1}
+.fl-c.z{background:#eef2f7}
+.fl-c.c0{background:#fce4d6}.fl-c.c1{background:#c9f7de}.fl-c.c2{background:#d9e2f3}.fl-c.c3{background:#fff59a}.fl-c.c4{background:#e6dcf5}.fl-c.c5{background:#fbd5dc}.fl-c.c6{background:#fde9c8}
+.fl-c.eta .t{background:#fff3a0}.fl-c.eta .b{background:#d3ecd3}.fl-c.eta .b{border-top:.15mm solid #888}
+.fl-c.nm .t,.fl-c.nm .b{justify-content:center;padding-left:0}.fl-c.nm.one .b{display:none}.fl-c.nm.one .t{flex:1}
+.fl-c.nm.nb{border-bottom-color:transparent}.fl-c.cpr .t{color:#c00000}.fl-c.tot .t{font-weight:700;font-size:2.4mm}
+.fl-th.dgh{position:relative;align-items:stretch}.fl-th.dgh span{align-self:flex-start;padding-left:1mm}.fl-th.dgh em{align-self:flex-end;padding-right:1mm}
+.fl-th.dgh .dgl{position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none}.fl-th.dgh .dgl svg{display:block;width:100%;height:100%}
 .fl-c.dg{position:relative}.fl-c.dg .t{justify-content:flex-start}.fl-c.dg .b{justify-content:flex-end;border-top:0}
 .fl-c .dgl{position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none}.fl-c .dgl svg{display:block;width:100%;height:100%}
 .fl-pts{max-height:340px;overflow:auto;border:1px solid var(--line,#444);border-radius:6px}
@@ -10411,7 +10418,7 @@ const FIG41 = (function () {
       const fl = min / 60 * (phase === 'climb' ? cff : phase === 'desc' ? dff : ff);
       const fr = x => (PH.tot > 0 ? Math.min(1, x / PH.tot) : 1), a0 = PH.a0 + (PH.a1 - PH.a0) * fr(PH.t); PH.t += min; const a1 = PH.a0 + (PH.a1 - PH.a0) * fr(PH.t);
       cNm += d; cMin += min; cFuel += fl;
-      segs.push({ leg: L.i, li: i, from: nm(a), to: nm(b), fromCps: a.cps.slice(), toCps: b.cps.slice(), s0: a.s, s1: b.s, phase, tc: L.tc, wca: w.wca, th: w.th, mh: norm360(w.th - o.varE), gs, distNm: d, eteMin: min, fuel: fl, alt0: a0, alt1: a1,
+      segs.push({ leg: L.i, li: i, from: nm(a), to: nm(b), fromCps: a.cps.slice(), toCps: b.cps.slice(), s0: a.s, s1: b.s, phase, tas: t, tc: L.tc, wca: w.wca, th: w.th, mh: norm360(w.th - o.varE), gs, distNm: d, eteMin: min, fuel: fl, alt0: a0, alt1: a1,
         cumNm: cNm, cumMin: cMin, cumFuel: cFuel, eta: fmtClock(o.depMin + cMin), fuelRem: o.fob > 0 ? o.fob - cFuel : NaN });
     }
     /* back onto the legs (same fields the plain NavLog used) */
@@ -38570,12 +38577,12 @@ const App = (function () {
       const apFor = i => (sel && cls[i].t === 'apt' ? cls[i].ic : (!sel || i === 0 || i === nW ? apAt(wps[i].name, wps[i]) : null));
       const rows = [{ name: nameOf(0), note: '', rem: T.distNm, eta: etd == null ? '' : hhmm(fmtClockMin(etd)), fRem: fob, ap: apFor(0), kind: 'first', wi: 0, key: keys[0], cl: cls[0] }];
       let cd = 0;
-      const push = (nm, note, tc, mh, dNm, ete, cum, eta, fl, fr, ap, kind, wi) => { cd += dNm; rows.push({ name: wi != null ? nameOf(wi) : short(nm), note, mc: p3(tc - w.varE), mh: p3(mh), tcN: tc - w.varE, d: dNm, rem: Math.max(0, T.distNm - cd), ete, cum, eta: etaOf(eta), fLeg: fl, fRem: fr, ap, kind, wi, key: wi != null ? keys[wi] : 'cp:' + nm, cl: wi != null ? cls[wi] : null }); };
+      const push = (nm, note, tc, mh, dNm, ete, cum, eta, fl, fr, ap, kind, wi, tasKt) => { cd += dNm; const lo = wi == null && nm === 'TOC'; rows.push({ cpId: wi == null ? nm : '', tw: (tasKt || w.tas) * ete, name: wi != null ? nameOf(wi) : lo ? "L/O " + String(note || '').replace(/[ ft,]/g, '') + "'" : short(nm), note: lo ? '' : note, mc: p3(tc - w.varE), mh: p3(mh), tcN: tc - w.varE, d: dNm, rem: Math.max(0, T.distNm - cd), ete, cum, eta: etaOf(eta), fLeg: fl, fRem: fr, ap, kind, wi, key: wi != null ? keys[wi] : 'cp:' + nm, cl: wi != null ? cls[wi] : null }); };
       if (plan.segs) {
         plan.segs.forEach((sg, i) => {
           const cp = (plan.cps || []).find(c => c.id === sg.to), nx = plan.segs[i + 1], wi = (!nx || nx.li !== sg.li) ? sg.li + 1 : null, p = wi != null ? wps[wi] : null, isEnd = i === plan.segs.length - 1;
           const alt = cp ? Math.round(cp.alt).toLocaleString('en-US') + ' ft' : (p && p.alt != null && p.alt !== '' && !isEnd ? Math.round(p.alt).toLocaleString('en-US') + ' ft' : '');
-          push(sg.to, alt, sg.tc, sg.mh, sg.distNm, sg.eteMin, sg.cumMin, sg.eta, sg.fuel, sg.fuelRem, wi != null ? apFor(wi) : null, cp ? 'cp' : isEnd ? 'last' : 'wp', wi);
+          push(sg.to, alt, sg.tc, sg.mh, sg.distNm, sg.eteMin, sg.cumMin, sg.eta, sg.fuel, sg.fuelRem, wi != null ? apFor(wi) : null, cp ? 'cp' : isEnd ? 'last' : 'wp', wi, sg.tas);
         });
       } else {
         let cum = 0, fr = fob; L.forEach((l, i) => { cum += l.eteMin; fr -= l.fuel; push(l.to, '', l.tc, l.mh, l.distNm, l.eteMin, cum, l.eta, l.fuel, fr, apFor(i + 1), i === L.length - 1 ? 'last' : 'wp', i + 1); });
@@ -38585,25 +38592,26 @@ const App = (function () {
          distance, time and fuel add up (totals unchanged); MC / MH = the longest folded leg, marked * when the route turns inside the row.
          Calculated points (TOC / TOD / ETP / PNR) are rows only when switched on. Book: distinctive check points about 5 min apart. */
       {
-        const inc = r => (r.wi == null ? !!(S.pts && S.pts[r.name]) : !sel || isInc(r.key, r.cl));
+        const inc = r => (r.wi == null ? !!(S.pts && S.pts[r.cpId]) : !sel || isInc(r.key, r.cl));
         const keep = []; let pend = null; o.hidden = 0;
         rows.forEach((r, i) => {
           if (i > 0 && i < rows.length - 1 && !inc(r)) {
             if (r.wi != null) o.hidden++;
-            pend = pend || { d: 0, ete: 0, fl: 0, bd: -1, mc: '', mh: '', tcs: [] };
-            pend.d += r.d; pend.ete += r.ete; pend.fl += Number.isFinite(r.fLeg) ? r.fLeg : 0; pend.tcs.push(r.tcN);
+            pend = pend || { d: 0, ete: 0, fl: 0, bd: -1, mc: '', mh: '', tcs: [], tw: 0 };
+            pend.tw += r.tw; pend.d += r.d; pend.ete += r.ete; pend.fl += Number.isFinite(r.fLeg) ? r.fLeg : 0; pend.tcs.push(r.tcN);
             if (r.d > pend.bd) { pend.bd = r.d; pend.mc = r.mc; pend.mh = r.mh; }
             return;
           }
           if (pend && i > 0) {
             pend.tcs.push(r.tcN); if (pend.bd > r.d) { r.mc = pend.mc; r.mh = pend.mh; }
             r.multi = angSpread(pend.tcs) > 3;
-            r.d += pend.d; r.ete += pend.ete; if (Number.isFinite(r.fLeg)) r.fLeg += pend.fl;
+            r.d += pend.d; r.ete += pend.ete; r.tw += pend.tw; if (Number.isFinite(r.fLeg)) r.fLeg += pend.fl;
             pend = null;
           }
           keep.push(r);
         });
         rows.length = 0; keep.forEach(r => rows.push(r));
+        rows.forEach((r, i) => { if (i > 0 && r.ete > 0) { r.tasS = Math.round(r.tw / r.ete); r.gsS = Math.round(r.d / r.ete * 60); } });
       }
       /* radio and navaid defaults for airfields on the route; the first row is the departure (ground), the last the arrival (tower) */
       rows.forEach(r => {
@@ -38629,7 +38637,7 @@ const App = (function () {
       }
       const lastR = rows[rows.length - 1];
       if (lastR.lo) o.msgs.push('Fuel left at the end (' + fv(lastR.fRem, 0) + ' ' + FUEL_LBL[ni.u] + ') is below the ' + (w.bingo > T.reserveFuel ? 'BINGO fuel' : 'reserve') + ' (' + fv(floor, 0) + ' ' + FUEL_LBL[ni.u] + ') — shown in red.');
-      o.rows = rows; o.total = T.distNm; o.fuelEnd = rows[rows.length - 1].fRem; o.eteTot = T.eteMin; o.fuelTrip = T.tripFuel;
+      o.fTrip = fv(T.tripFuel, 1); o.rows = rows; o.total = T.distNm; o.fuelEnd = rows[rows.length - 1].fRem; o.eteTot = T.eteMin; o.fuelTrip = T.tripFuel;
       o.hdr = {
         from: (rev ? S.toT : S.fromT) || short(wps[0].name), to: (rev ? S.fromT : S.toT) || short(wps[wps.length - 1].name), alt: rev ? S.altR : S.alt,
         total: fmt(T.distNm, 0), tot: etd == null ? '' : hhmm(fmtClockMin(etd)), fuel: fv(fob, 0),
@@ -38650,37 +38658,64 @@ const App = (function () {
 
     /* ---- the card ---- */
     const cell = (t, b, cls) => h('div', { class: 'fl-c' + (cls ? ' ' + cls : '') }, h('span', { class: 't' }, t == null ? '' : String(t)), h('span', { class: 'b' }, b == null ? '' : String(b)));
-    const dcell = (t, b) => { const c = cell(t, b, 'dg'); c.append(h('i', { class: 'dgl', html: '<svg viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="0" y1="100" x2="100" y2="0" stroke="#000" stroke-width="1" vector-effect="non-scaling-stroke"/></svg>' })); return c; };
+    const dcell = (t, b, z) => { const c = cell(t, b, 'dg' + (z ? ' ' + z : '')); c.append(h('i', { class: 'dgl', html: '<svg viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="0" y1="100" x2="100" y2="0" stroke="#000" stroke-width="1" vector-effect="non-scaling-stroke"/></svg>' })); return c; };
+    const NAVT = [['VOR', ['VOR/DME', 'DVOR/DME', 'VOR']], ['ILS', ['ILS LLZ']], ['TAC', ['TACAN', 'TAC']], ['NDB', ['NDB']]], COMT = ['ATIS', 'APP', 'TWR', 'GND'];
+    function blockOf(ic, cap) {                                           // the NAV / COMM list of an airfield for the table's lower part (destination, alternates)
+      const d = D(); if (!d || !d.apt[ic]) return null;
+      const nav = [], comm = [];
+      NAVT.forEach(n => { for (let i = 0; i < n[1].length; i++) { const v = fval(ic, n[1][i]); if (v) { nav.push([n[0], v]); break; } } });
+      COMT.forEach(l => { const v = fval(ic, l, true); if (v) comm.push([l, v]); });
+      const k = Math.min(cap, Math.max(nav.length, comm.length)); if (!k) return null;
+      return { ic, nav: nav.slice(0, k), comm: comm.slice(0, k), k };
+    }
+    const splitNav = s => { const t = String(s || '').trim(), sp = t.indexOf(' '); return sp < 0 ? [t, ''] : [t.slice(0, sp), t.slice(sp + 1)]; };
     function cardEl(m) {
-      const H = m.hdr, n = Math.max(12, m.rows.length), lab = t => h('div', { class: 'fl-l' }, t), val = (t, c) => h('div', { class: 'fl-v' + (c ? ' ' + c : '') }, h('span', null, t || ''));
+      const H = m.hdr, lab = (t, w) => h('div', { class: 'fl-l' + (w ? ' w' : '') }, t), val = (t, c) => h('div', { class: 'fl-v' + (c ? ' ' + c : '') }, h('span', null, t || ''));
       const th = (a, b) => h('div', { class: 'fl-th' }, h('span', null, a), h('em', null, b));
+      /* one colour per airfield (as in the paper log): departure peach, destination mint, then the alternates and any other field on the route */
+      const alts = (String(H.alt || '').toUpperCase().match(/VT[A-Z]{2}/g) || []).filter((x, i, a) => a.indexOf(x) === i).slice(0, 2);
+      const cm = {}; let nc = 0; const give = (ic, k) => { if (ic && cm[ic] == null) cm[ic] = k != null ? k : 2 + (nc++ % 5); };
+      give(m.dep, 0); give(m.dst, 1); alts.forEach(x => give(x)); m.rows.forEach(r => give(r.ap));
+      const specs = m.rows.map(r => ({ r }));
+      [m.dst].concat(alts).filter((x, i, a) => x && a.indexOf(x) === i).forEach((ic, bi) => { const bl = blockOf(ic, bi === 0 ? 4 : 3); if (bl) for (let k = 0; k < bl.k; k++) specs.push({ b: bl, k }); });
+      while (specs.length > 22 && specs[specs.length - 1].b) specs.pop();
+      const n = Math.max(15, specs.length);
       const body = h('div', { class: 'fl-rows', style: 'grid-template-rows:repeat(' + n + ',1fr)' });
       for (let i = 0; i < n; i++) {
-        const r = m.rows[i];
-        if (!r) { body.append(cell('', ''), cell('', ''), cell('', ''), cell('', ''), cell('', ''), dcell('', ''), cell('', '', 'eta'), cell('', ''), cell('', '', 'act')); continue; }
-        const first = r.kind === 'first';
-        body.append(
-          h('div', { class: 'fl-c nm' + (r.name.length > 12 ? ' sm' : '') }, h('span', { class: 't' }, r.name), h('span', { class: 'b' }, r.note || '')),
-          cell(r.nav, ''), cell(r.cu, r.cf),
-          cell(first ? '' : r.mc + (r.multi ? '*' : ''), first ? '' : r.mh, 'crs'),
-          cell(first ? '' : fmt(r.d, 1), fmt(r.rem, 0)),
-          dcell(first ? '' : Math.round(r.ete), first ? '' : Math.round(r.cum)),
-          cell(r.eta, '', 'eta'),
-          cell(r.sFL, r.sFR, r.lo ? 'lo' : ''),
-          cell('', '', 'act'));
+        const sp = specs[i], z = i % 2 ? 'z' : '', K = (base, col) => (base || '') + ' ' + (col || z);
+        let c;
+        if (sp && sp.r) {
+          const r = sp.r, first = r.kind === 'first', col = r.ap && cm[r.ap] != null ? 'c' + cm[r.ap] : '', isApt = first || r.kind === 'last' || (r.cl && r.cl.t === 'apt');
+          const nv = splitNav(r.nav);
+          c = [h('div', { class: 'fl-c nm' + (r.note ? '' : ' one') + (r.kind === 'cp' ? ' cpr' : '') + (r.name.length > 9 ? ' sm' : '') + ' ' + (isApt && col ? col : z) }, h('span', { class: 't' }, r.name), h('span', { class: 'b' }, r.note || '')),
+            cell(nv[0], nv[1], K('', r.nav ? col : '')), cell(r.cu, r.cf, K('', r.cu ? col : '')),
+            cell(first ? '' : r.mc + (r.multi ? '*' : ''), first ? '' : r.mh, K('crs')),
+            cell(first ? '' : fmt(r.d, 1), fmt(r.rem, 0), K('')),
+            dcell(first ? '' : Math.round(r.ete), first ? '' : Math.round(r.cum), z),
+            cell(r.eta, '', 'eta'),
+            cell(first ? '' : r.tasS, first ? '' : r.gsS, K('')),
+            i === n - 1 ? cell('TOTAL', m.fTrip, K('tot')) : cell(r.sFL, r.sFR, K(r.lo ? 'lo' : '')),
+            cell('', '', K('act'))];
+        } else if (sp) {
+          const bl = sp.b, k = sp.k, col = 'c' + cm[bl.ic], nv = bl.nav[k], cv = bl.comm[k];
+          c = [h('div', { class: 'fl-c nm one ' + col + (k < bl.k - 1 ? ' nb' : '') }, h('span', { class: 't' }, k === 0 ? bl.ic : ''), h('span', { class: 'b' })),
+            nv ? cell(nv[0], nv[1], col) : cell('', '', z), cv ? cell(cv[0], cv[1], col) : cell('', '', z),
+            cell('', '', z), cell('', '', z), dcell('', '', z), cell('', '', 'eta'), cell('', '', z), i === n - 1 ? cell('TOTAL', m.fTrip, K('tot')) : cell('', '', z), cell('', '', K('act'))];
+        } else {
+          c = [cell('', '', z), cell('', '', z), cell('', '', z), cell('', '', z), cell('', '', z), dcell('', '', z), cell('', '', 'eta'), cell('', '', z), i === n - 1 ? cell('TOTAL', m.fTrip, K('tot')) : cell('', '', z), cell('', '', K('act'))];
+        }
+        body.append(...c);
       }
-      const fl = [m.dep, m.dst]; (String(H.alt || '').toUpperCase().match(/VT[A-Z]{2}/g) || []).slice(0, 2).forEach(x => fl.push(x));
-      const freqs = h('div', { class: 'fl-fq' }, h('div', { class: 'fl-fh' }, 'RADIO FREQUENCIES (VHF) · ' + (m.rev ? 'RETURN' : 'OUTBOUND')),
-        [0, 1, 2, 3].map(i => h('div', { class: 'fl-fl' }, fl[i] && D() && D().apt[fl[i]] ? freqLine(fl[i]) : '')));
+      const thd = h('div', { class: 'fl-th dgh' }, h('span', null, 'ETE'), h('em', null, 'TOTAL'), h('i', { class: 'dgl', html: '<svg viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="0" y1="100" x2="100" y2="0" stroke="#000" stroke-width="1" vector-effect="non-scaling-stroke"/></svg>' }));
       const pr = h('div', { class: 'fl-pr' }, h('div', { class: 'fl-fh' }, 'POSITION REPORT'),
         h('div', { class: 'fl-prg' }, ['IDENT', 'POSITION', 'TIME', 'ALT', 'IFR/VFR', 'EST NEXT FIX', 'NAME OF REPTG PT'].map(t => h('div', { class: 'fl-pt' }, t)),
-          Array.from({ length: 21 }, () => h('div', { class: 'fl-pc' }))));
+          Array.from({ length: 14 }, () => h('div', { class: 'fl-pc' }))));
       return h('div', { class: 'fl-card' },
-        h('div', { class: 'fl-bar' }, h('b', null, 'FLIGHT LOG · ' + (m.rev ? 'RETURN' : 'OUTBOUND')), h('span', null, 'TAS ' + H.tas + ' kt · WIND ' + H.wind + ' · VAR ' + H.vr)),
+        h('div', { class: 'fl-bar' }, h('b', null, (m.rev ? 'RETURN' : 'OUTBOUND')), h('span', null, 'TAS ' + H.tas + ' kt · WIND ' + H.wind + ' · VAR ' + H.vr)),
         h('div', { class: 'fl-hd' }, lab('AIRCRAFT TYPE AND NO.'), lab('PILOT'), lab('FROM'), lab('TO'), val(H.ac), val(H.pilot), val(H.from, 'b'), val(H.to, 'b'),
-          lab('ALTERNATE'), lab('TOTAL DIST (NM)'), lab('TAKE OFF TIME'), lab('FUEL ON BOARD (' + H.unit + ')'), val(H.alt), val(H.total, 'b'), val(H.tot, 'b'), val(H.fuel, 'b')),
-        h('div', { class: 'fl-tb' }, th('ROUTE', '(check point)'), th('NAV AID', 'type · freq · ident'), th('COMM', 'unit · freq'), th('MC', 'MH'), th('LEG', 'REMAIN NM'), th('ETE', 'TOTAL min'), th('ETA', 'ATA'), th('FUEL EST', 'leg · remain'), th('ACTUAL', 'fuel remain'), body),
-        freqs, pr);
+          lab('ALTERNATE', 1), lab('TOTAL DISTANCE (NM)', 1), lab('TAKE OFF TIME', 1), lab('TOTAL AMT. FUEL (' + H.unit + ')', 1), val(H.alt), val(H.total, 'b'), val(H.tot, 'b'), val(H.fuel, 'b')),
+        h('div', { class: 'fl-tb' }, th('ROUTE', '(check point)'), th('NAV', 'type · freq'), th('RPT / COMM', 'unit · freq'), th('MAG CRS', 'MAG HDG'), th('LEG', 'REMAIN NM'), thd, th('ETA', 'ATA'), th('TAS', 'GS kt'), th('FUEL EST', 'leg · remain'), th('ACTUAL FUEL', 'remain'), body),
+        pr);
     }
     const pickM = s => (s === 'out' ? M.out : s === 'ret' ? M.ret : null);
     function sheetEl() {
