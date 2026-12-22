@@ -35114,6 +35114,13 @@ const MC = (function () {
     let v = nums.length === 1 ? parseFloat(nums[0]) : Math.abs(parseFloat(nums[0])) + parseFloat(nums[1]) / 60 + (nums[2] ? parseFloat(nums[2]) / 3600 : 0) * (parseFloat(nums[0]) < 0 ? -1 : 1);
     if (nums.length > 1 && parseFloat(nums[0]) < 0) v = -v; return neg ? -Math.abs(v) : v;
   }
+  /* any Thai airfield (GPS 296 database) can get an info box by hand: name, position and runway designators; the frequencies come from the directory when the field is in it, otherwise they are typed */
+  const exInfo = c => {
+    c = String(c || '').toUpperCase().trim(); const a = (typeof GPS_DB !== 'undefined' && GPS_DB.A || []).find(x => x[0] === c), k = (AP[c] && apKnownLL(c)) || (a && fin(+a[2]) ? [+a[2], +a[3]] : null);
+    const rw = a && Array.isArray(a[7]) ? a[7].map(r => r[0]).filter(Boolean) : [];
+    return { c, dir: !!AP[c], n: AP[c] ? AP[c].n : a ? String(a[1]) : '', ll: k, rw, known: !!(AP[c] || a) };
+  };
+  const exLines = c => { const i = exInfo(c); return AP[c] ? AP[c].f.map(f => (f[0] === 'PATT' ? '*TRAF. PATT.' : f[0]) + ': ' + f[1]) : (i.rw.length ? ['RWY: ' + i.rw.join(' / ')] : []).concat(['(ความถี่/ข้อมูลอื่น: พิมพ์เอง)']); };
   const knownAll = () => { const o = {}; Object.keys(AP).forEach(c => { const k = apKnownLL(c); if (k) o[c] = k; }); try { (AERO.SEED_PTS || []).concat((AERO.S && AERO.S.user && AERO.S.user.pts) || []).forEach(p => { if (p.kind === 'apt' && /^[A-Z]{4}$/.test(p.id) && !o[p.id]) o[p.id] = [p.lat, p.lon]; }); } catch (e) { /* ignore */ } return o; };
 
   /* Control zones (CTR) from AIP Thailand ENR 2.1 "FIR, UIR and CTA", AIRAC 26 NOV 2026: circles [centre, NM] and outlines built from the listed points + arcs (arcs sampled every 4°; FIR / border sections drawn as straight lines). k = class, v = vertical limits. Aerodromes without an ENR control zone (VTBP, VTBL, VTBW, VTPN, VTSN, VTUZ, VTBS) use the AD 2.17 circle instead, the TMA (terminal control areas) and the exclusion pocket in the Chiang Mai CTR. */
@@ -35433,6 +35440,12 @@ const MC = (function () {
       const kk = K[c], z = TM.z[c] || CZ.z[c], ll = kk ? { lat: kk[0], lon: kk[1] } : z && z.c ? { lat: z.c[0], lon: z.c[1] } : null; if (!ll) return;
       addBox(c, AP[c].n + ' / ' + c, ls, col[b.col] || col.purple, P(ll.lat, ll.lon), { fx: b.fx, fy: b.fy, crossed: 1 });
     });
+    { const done = {}; apts.forEach(a => { done[a.c] = 1; }); crossedAirfields(pts, m).forEach(c => { done[c] = 1; });
+      (m.extra || []).forEach(c => {                                  // airfields added by hand (alternates, fields beside the route): info box from the directory / GPS database
+        if (done[c]) return; done[c] = 1; const b = m.boxes[c] || {}; if (b.off) return; const inf = exInfo(c);
+        const ls = b.txt != null && String(b.txt).trim() !== '' ? String(b.txt).split('\n') : exLines(c); const ll = K[c] || inf.ll, q = ll ? P(ll[0], ll[1]) : null, inside = q && q.x > 8 && q.x < W - 8 && q.y > 8 && q.y < H - 8;
+        addBox(c, (inf.n || c) + ' / ' + c, ls, col[b.col] || col.grey, inside ? q : null, { fx: b.fx, fy: b.fy, crossed: 1 });
+      }); }
     gciAreas(pts, m).forEach(a => {                                  // FOCAL / OSCAR / BIG SHELL: the unit whose area the route flies through
       const b = m.boxes['GCI:' + a.n] || {}; if (b.off) return; const ls = b.txt != null && String(b.txt).trim() !== '' ? String(b.txt).split('\n') : gciLines(a.n);
       addBox('GCI:' + a.n, a.n + ' CONTROL', ls, col[b.col] || col.orange, P(a.ll.lat, a.ll.lon), { fx: b.fx, fy: b.fy, crossed: 1 });
@@ -35524,7 +35537,7 @@ const MC = (function () {
     g += '</g><rect x=".75" y=".75" width="' + (W - 1.5) + '" height="' + (H - 1.5) + '" fill="none" stroke="#111" stroke-width="1.5"/></svg>';
     return { html: g, W, H, rot90, boxes: boxes.map(b => ({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h })), pts, title, tiles: base !== 'none' };
   }
-  MC.mm = { build, points, pointKind, parseLL, knownAll, distNm, brg, autoTitle, crossedAirfields, crossLines, gciAreas, gciLines, zones: () => ({ CZ: CZ.z, TM: TM.z, CTR: CTR.z }) };
+  MC.mm = { build, points, pointKind, exInfo, exLines, parseLL, knownAll, distNm, brg, autoTitle, crossedAirfields, crossLines, gciAreas, gciLines, zones: () => ({ CZ: CZ.z, TM: TM.z, CTR: CTR.z }) };
 }());
 
 ;
@@ -35770,10 +35783,18 @@ const MC = (function () {
     }
     const codes = []; pts.forEach(q => { if (q.c && AP[q.c] && codes.indexOf(q.c) < 0) codes.push(q.c); });
     const nOn = codes.length, crossed = MC.mm.crossedAirfields(pts, m); crossed.forEach(c => { if (AP[c] && codes.indexOf(c) < 0) codes.push(c); });
-    const bx = codes.map((c, ci) => { const b = m.boxes[c] = m.boxes[c] || {}, isX = ci >= nOn, auto = isX ? MC.mm.crossLines(c).join('\n') : AP[c].f.map(f => (f[0] === 'PATT' ? '*TRAF. PATT.' : f[0]) + ': ' + f[1]).join('\n'); const ta = noKeys(h('textarea', { class: 'mcd-in', rows: 5 })); ta.value = b.txt != null ? b.txt : auto; ta.oninput = () => { b.txt = ta.value; save(); refresh(); };
-      return h('details', { class: 'mcd-sub' }, h('summary', null, c + ' · ' + AP[c].n + (isX ? ' · เส้นทางผ่าน TMA/CTR (เผื่อลงฉุกเฉิน)' : '') + (b.off ? ' (ซ่อน)' : '')), chk(b, 'off', 'ซ่อนกล่องนี้', () => { save(); rebuild(); }), fld('สีกรอบ', sel(b, 'col', [['', 'อัตโนมัติ'], ['blue', 'น้ำเงิน'], ['green', 'เขียว'], ['purple', 'ม่วง'], ['orange', 'ส้ม'], ['grey', 'เทา']])), fld('ข้อความ (ลบ/แก้บรรทัดได้)', ta), h('div', { class: 'mcd-row' }, btn('คืนข้อความตั้งต้น', () => { delete b.txt; save(); rebuild(); }, 'ghost'), btn('จัดตำแหน่งอัตโนมัติใหม่', () => { delete b.fx; delete b.fy; save(); drawPreview(); }, 'ghost'))); });
+    const nXc = codes.length; m.extra = m.extra || []; m.extra.forEach(c => { if (codes.indexOf(c) < 0) codes.push(c); });
+    const bx = codes.map((c, ci) => { const b = m.boxes[c] = m.boxes[c] || {}, isE = ci >= nXc, isX = ci >= nOn && !isE, ei = isE ? MC.mm.exInfo(c) : null, auto = isE ? MC.mm.exLines(c).join('\n') : isX ? MC.mm.crossLines(c).join('\n') : AP[c].f.map(f => (f[0] === 'PATT' ? '*TRAF. PATT.' : f[0]) + ': ' + f[1]).join('\n'); const ta = noKeys(h('textarea', { class: 'mcd-in', rows: 5 })); ta.value = b.txt != null ? b.txt : auto; ta.oninput = () => { b.txt = ta.value; save(); refresh(); };
+      return h('details', { class: 'mcd-sub' }, h('summary', null, c + ' · ' + (isE ? (ei.n || 'ไม่รู้จักรหัสนี้') : AP[c].n) + (isX ? ' · เส้นทางผ่าน TMA/CTR (เผื่อลงฉุกเฉิน)' : '') + (isE ? ' · เพิ่มเอง' : '') + (b.off ? ' (ซ่อน)' : '')), chk(b, 'off', 'ซ่อนกล่องนี้', () => { save(); rebuild(); }), isE ? h('div', { class: 'mcd-row' }, btn('ลบสนามนี้ออกจากรายการที่เพิ่มเอง', () => { m.extra.splice(m.extra.indexOf(c), 1); save(); rebuild(); }, 'ghost'), ei.ll ? null : h('em', null, 'ไม่มีพิกัดในแอป — กล่องจะวางอัตโนมัติ ลากย้ายได้')) : null, fld('สีกรอบ', sel(b, 'col', [['', 'อัตโนมัติ'], ['blue', 'น้ำเงิน'], ['green', 'เขียว'], ['purple', 'ม่วง'], ['orange', 'ส้ม'], ['grey', 'เทา']])), fld('ข้อความ (ลบ/แก้บรรทัดได้)', ta), h('div', { class: 'mcd-row' }, btn('คืนข้อความตั้งต้น', () => { delete b.txt; save(); rebuild(); }, 'ghost'), btn('จัดตำแหน่งอัตโนมัติใหม่', () => { delete b.fx; delete b.fy; save(); drawPreview(); }, 'ghost'))); });
     const gx = MC.mm.gciAreas(pts, m).map(a => { const k = 'GCI:' + a.n, b = m.boxes[k] = m.boxes[k] || {}; const ta = noKeys(h('textarea', { class: 'mcd-in', rows: 3 })); ta.value = b.txt != null ? b.txt : MC.mm.gciLines(a.n).join('\n'); ta.oninput = () => { b.txt = ta.value; save(); refresh(); };
       return h('details', { class: 'mcd-sub' }, h('summary', null, a.n + ' CONTROL · เส้นทางบินผ่านเขตนี้ (AIP ENR 1.2 §12)' + (b.off ? ' (ซ่อน)' : '')), chk(b, 'off', 'ซ่อนกล่องนี้', () => { save(); rebuild(); }), fld('สีกรอบ', sel(b, 'col', [['', 'อัตโนมัติ'], ['orange', 'ส้ม'], ['blue', 'น้ำเงิน'], ['green', 'เขียว'], ['purple', 'ม่วง'], ['grey', 'เทา']])), fld('ข้อความ', ta), h('div', { class: 'mcd-row' }, btn('คืนข้อความตั้งต้น', () => { delete b.txt; save(); rebuild(); }, 'ghost'), btn('จัดตำแหน่งอัตโนมัติใหม่', () => { delete b.fx; delete b.fy; save(); drawPreview(); }, 'ghost'))); });
+    const exDl = h('datalist', { id: 'mcd-exapts' }, (() => { const o = {}; CODES.forEach(c => { o[c] = AP[c].n; }); try { (GPS_DB.A || []).forEach(a => { if (/^VT[A-Z]{2}$/.test(a[0]) && !o[a[0]]) o[a[0]] = String(a[1]); }); } catch (e) { /* ignore */ } return Object.keys(o).sort().map(c => h('option', { value: c }, o[c])); })());
+    const exAdd = h('div', { class: 'mcd-row' }, (() => {
+      const inp = noKeys(h('input', { class: 'mcd-in', list: 'mcd-exapts', placeholder: 'เพิ่มกล่องสนามเอง: พิมพ์รหัส ICAO แล้ว Enter (เช่น สนามสำรอง · สนามนอกเส้นทาง)', 'aria-label': 'เพิ่มกล่องข้อมูลสนาม' }));
+      const go = () => { const c = inp.value.toUpperCase().trim(); if (!/^[A-Z]{4}$/.test(c)) { if (typeof toast === 'function') toast('พิมพ์รหัส ICAO 4 ตัวอักษร เช่น VTPH', 'err'); return; } m.extra = m.extra || []; if (m.extra.indexOf(c) < 0) m.extra.push(c); save(); rebuild(); };
+      inp.onkeydown = ev => { ev.stopPropagation(); if (ev.key === 'Enter') go(); };
+      return [inp, btn('＋ เพิ่มสนาม', go), exDl];
+    })());
     const cu = m.custom.map((c, i) => h('details', { class: 'mcd-sub', open: '' }, h('summary', null, c.t || 'กล่องพิเศษ ' + (i + 1)), fld('หัวข้อ', tin(c, 't', 'OSCAR / FOCAL')), fld('ข้อความ', tar(c, 'txt', 3, '127.0 / 331.3')), fld('สีกรอบ', sel(c, 'col', [['orange', 'ส้ม'], ['blue', 'น้ำเงิน'], ['green', 'เขียว'], ['grey', 'เทา']])), h('div', { class: 'mcd-row' }, btn('ลบ', () => { m.custom.splice(i, 1); save(); rebuild(); }, 'ghost'), btn('จัดตำแหน่งใหม่', () => { delete c.fx; delete c.fy; save(); drawPreview(); }, 'ghost'))));
     p.append(
       sec('1 · จุดเส้นทาง', [src, list, dl]),
@@ -35790,7 +35811,7 @@ const MC = (function () {
         chk({ get v() { return m.turns != null ? !!m.turns : m.src !== 'auto'; }, set v(x) { m.turns = x; } }, 'v', 'แสดงจุดเลี้ยว + ป้ายทิศ/ระยะทุกช่วง (ปิด = เส้นทางกับสนามเท่านั้น, ระยะรวมระหว่างสนาม)', () => { save(); drawPreview(); }),
         note('ทิศ/ระยะบนเส้นคำนวณจากพิกัดจุดต่อจุด (วงกลมใหญ่) ไม่ใช่จากลม · ถ้าเลือก Magnetic ต้องใส่ Mag var เอง (Navigation มีช่องเดียวกัน)')
       ]),
-      sec('3 · กล่องข้อมูลสนาม (จากไดเรกทอรี AIP ' + (DIR.airac ? DIR.airac.amdt : '') + ')', [note(codes.length ? 'ลากกล่องในตัวอย่างเพื่อย้าย · แก้ข้อความ/สี/ซ่อนได้ทีละสนาม · กล่องสีม่วง = สนามที่เส้นทางบินผ่าน TMA/CTR (ข้อมูลเต็มเท่าสนามต้นทาง/ปลายทาง เผื่อลงฉุกเฉิน)' : 'ยังไม่มีสนามบนเส้นทาง — เพิ่มจุดสนาม (รหัส ICAO) ก่อน')].concat(bx, gx)),
+      sec('3 · กล่องข้อมูลสนาม (จากไดเรกทอรี AIP ' + (DIR.airac ? DIR.airac.amdt : '') + ')', [exAdd, note(codes.length ? 'ลากกล่องในตัวอย่างเพื่อย้าย · แก้ข้อความ/สี/ซ่อนได้ทีละสนาม · กล่องสีม่วง = สนามที่เส้นทางบินผ่าน TMA/CTR (ข้อมูลเต็มเท่าสนามต้นทาง/ปลายทาง เผื่อลงฉุกเฉิน)' : 'ยังไม่มีสนามบนเส้นทาง — เพิ่มจุดสนาม (รหัส ICAO) ก่อน')].concat(bx, gx)),
       sec('4 · กล่องพิเศษ (เช่น OSCAR / FOCAL)', cu.concat([h('div', { class: 'mcd-row' }, btn('＋ กล่องพิเศษ', () => { m.custom.push({ t: '', txt: '', col: 'orange' }); save(); rebuild(); }), (DIR.special || []).map(q => btn('＋ ' + q.t, () => { m.custom.push({ t: q.t, txt: q.l.join('\n'), col: 'orange' }); save(); rebuild(); })))])),
       sec('5 · พิมพ์', [chk({ get v() { return sheetView; }, set v(x) { sheetView = x; } }, 'v', 'ดูตัวอย่างเป็นหน้ากระดาษ (A4 แนวนอน) แทนมุมมองแก้ไข', () => { drawPreview(); }), note('พิมพ์กระดาษ A4 แนวนอน Scale 100 % เหมือน Mission Card · 2 ใบต่อแผ่น (ซ้าย–ขวา) ตัดตามเส้นประกลาง · เครื่องหมายเจาะรูและเส้นตัดใช้ตัวเลือกเดียวกับหัวข้อ 6 ของแท็บ Mission Card · ภาพพื้นหลังโหลดจาก Esri ตอนพิมพ์ (ต้องต่อเน็ต) — ถ้าอยากพิมพ์ออฟไลน์ให้เลือก “แผนที่วาด”')]));
   }
