@@ -38510,10 +38510,10 @@ const App = (function () {
       const parts = String(f[1]).split('/').map(s => s.trim()), v = parts.find(s => VHF.test(s));
       return v || (vhfOnly ? '' : parts[0] || '');
     }
-    function navaid(id) {
-      const t = [['VOR/DME', 'VOR'], ['DVOR/DME', 'VOR'], ['VOR', 'VOR'], ['TACAN', 'TAC'], ['TAC', 'TAC'], ['NDB', 'NDB']];
-      for (let i = 0; i < t.length; i++) { const v = fval(id, t[i][0]); if (v) return t[i][1] + ' ' + v; }
-      return '';
+    function navaid(id) {                                          // up to 2 navaids of the field for the row's NAV cell: TACAN, NDB, then VOR (all of them are in the field's block); "A | B" = two lines
+      const t = [['TACAN', 'TAC'], ['TAC', 'TAC'], ['NDB', 'NDB'], ['VOR/DME', 'VOR'], ['DVOR/DME', 'VOR'], ['VOR', 'VOR']], out = [], seen = {};
+      for (let i = 0; i < t.length && out.length < 2; i++) { if (seen[t[i][1]]) continue; const v = fval(id, t[i][0]); if (v) { seen[t[i][1]] = 1; out.push(t[i][1] + ' ' + v); } }
+      return out.join(' | ');
     }
     function freqLine(id) {
       if (!id) return '';
@@ -38691,7 +38691,7 @@ const App = (function () {
       const k = Math.min(cap, Math.max(nav.length, comm.length)); if (!k) return null;
       return { ic, nav: nav.slice(0, k), comm: comm.slice(0, k), k };
     }
-    const splitNav = s => { const t = String(s || '').trim(), sp = t.indexOf(' '); return sp < 0 ? [t, ''] : [t.slice(0, sp), t.slice(sp + 1)]; };
+    const splitNav = s => { const t = String(s || '').trim(); if (t.indexOf('|') > 0) { const q = t.split('|').map(x => x.trim()); return [q[0], q.slice(1).join(' ')]; } const sp = t.indexOf(' '); return sp < 0 ? [t, ''] : [t.slice(0, sp), t.slice(sp + 1)]; };
     function cardEl(m) {
       const H = m.hdr, lab = (t, w) => h('div', { class: 'fl-l' + (w ? ' w' : '') }, t), val = (t, c) => h('div', { class: 'fl-v' + (c ? ' ' + c : '') }, h('span', null, t || ''));
       const th = (a, b) => h('div', { class: 'fl-th' }, h('span', null, a), h('em', null, b));
@@ -38700,7 +38700,7 @@ const App = (function () {
       const cm = {}; let nc = 0; const give = (ic, k) => { if (ic && cm[ic] == null) cm[ic] = k != null ? k : 2 + (nc++ % 5); };
       give(m.dep, 0); give(m.dst, 1); alts.forEach(x => give(x)); m.rows.forEach(r => give(r.ap));
       const specs = m.rows.map(r => ({ r }));
-      [m.dst].concat(alts).filter((x, i, a) => x && a.indexOf(x) === i).forEach((ic, bi) => { const bl = blockOf(ic, bi === 0 ? 4 : 3); if (bl) for (let k = 0; k < bl.k; k++) specs.push({ b: bl, k }); });
+      [m.dep, m.dst].concat(alts).filter((x, i, a) => x && a.indexOf(x) === i).forEach((ic) => { const bl = blockOf(ic, 4); if (bl) for (let k = 0; k < bl.k; k++) specs.push({ b: bl, k }); });
       while (specs.length > 22 && specs[specs.length - 1].b) specs.pop();
       const n = Math.max(15, specs.length);
       const body = h('div', { class: 'fl-rows', style: 'grid-template-rows:repeat(' + n + ',1fr)' });
