@@ -38725,8 +38725,16 @@ const App = (function () {
       const cm = {}; let nc = 0; const give = (ic, k) => { if (ic && cm[ic] == null) cm[ic] = k != null ? k : 2 + (nc++ % 5); };
       give(m.dep, 0); give(m.dst, 1); alts.forEach(x => give(x)); m.rows.forEach(r => give(r.ap));
       const specs = m.rows.map(r => ({ r }));
-      { const lst = [m.dep, m.dst].concat(alts).filter((x, i, a) => x && a.indexOf(x) === i); let bls = [];
-        for (let cap = 6; cap >= 3; cap--) { bls = lst.map(ic => blockOf(ic, cap)).filter(Boolean); if (specs.length + bls.reduce((t, b) => t + b.k, 0) <= 22) break; }          // fewest rows per field only when the table would not fit
+      { /* the fields in the order of the route (departure → airfields on the way → destination), then the alternates; each field keeps its own colour.
+           Short of rows: fewer rows per field first, then the least important field is left out whole (alternates, then the way-points, then the departure) */
+        const seq = [m.dep].concat(m.rows.map(r => r.ap), [m.dst], alts).filter((x, i, a) => x && a.indexOf(x) === i);
+        const pr = ic => (ic === m.dst ? 9 : ic === m.dep ? 8 : alts.indexOf(ic) >= 0 && ic !== m.dep && ic !== m.dst && !m.rows.some(r => r.ap === ic) ? 1 : 4);
+        let lst = seq.slice(), bls = [];
+        for (;;) {
+          for (let cap = 6; cap >= 3; cap--) { bls = lst.map(ic => blockOf(ic, cap)).filter(Boolean); if (specs.length + bls.reduce((t, b) => t + b.k, 0) <= 22) break; }
+          if (specs.length + bls.reduce((t, b) => t + b.k, 0) <= 22 || lst.length <= 2) break;
+          let lo = -1; lst.forEach((ic, x) => { if (lo < 0 || pr(ic) < pr(lst[lo]) || (pr(ic) === pr(lst[lo]) && x > lo)) lo = x; }); lst.splice(lo, 1);
+        }
         bls.forEach(bl => { for (let k = 0; k < bl.k; k++) specs.push({ b: bl, k }); }); }
       while (specs.length > 22 && specs[specs.length - 1].b) specs.pop();
       const n = Math.max(15, specs.length);
