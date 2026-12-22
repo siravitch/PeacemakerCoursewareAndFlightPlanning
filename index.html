@@ -3158,6 +3158,7 @@ html[data-home="1"] #navhub{display:none}
 .fl-c.nm .t{font-weight:700;font-size:3.2mm}.fl-c.nm.sm .t{font-size:2.5mm}.fl-c.nm .b{font-size:2.3mm;color:#333}
 .fl-c.crs .t{color:#c00000;font-weight:700}
 .fl-c.mor .b{font-size:2.3mm;font-weight:700;letter-spacing:.1mm}
+.fl-c.lh .t{font-weight:700;font-size:3mm}.fl-c.lh .b{font-size:1.8mm;color:#333}.fl-c.lh2 .t,.fl-c.lh2 .b{font-size:2.2mm;color:#333}
 .fl-c.lo .b{color:#c00000;font-weight:700}
 .fl-c.z{background:#eef2f7}
 .fl-c.c0{background:#fce4d6}.fl-c.c1{background:#c9f7de}.fl-c.c2{background:#d9e2f3}.fl-c.c3{background:#fff59a}.fl-c.c4{background:#e6dcf5}.fl-c.c5{background:#fbd5dc}.fl-c.c6{background:#fde9c8}
@@ -38714,7 +38715,8 @@ const App = (function () {
       COMT.forEach(l => { const v = fval(ic, l, true); if (v) comm.push([l, v]); });
       const k = Math.min(cap, Math.max(nav.length, comm.length)); if (!k) return null;
       while (nav.length > k) { let lo = 0; nav.forEach((x, i) => { if (x[3] <= nav[lo][3]) lo = i; }); nav.splice(lo, 1); }
-      return { ic, nav, comm: comm.slice(0, k), k };
+      const g = l => { const f = d.apt[ic].f.find(x => x[0] === l); return f ? String(f[1]) : ''; };
+      return { ic, nav, comm: comm.slice(0, k), k, n: d.apt[ic].n || '', rw: g('RWY'), el: g('ELEV') };
     }
     const splitNav = s => { const t = String(s || '').trim(); if (t.indexOf('|') > 0) { const q = t.split('|').map(x => x.trim()); return [q[0], q.slice(1).join(' ')]; } const sp = t.indexOf(' '); return sp < 0 ? [t, ''] : [t.slice(0, sp), t.slice(sp + 1)]; };
     function cardEl(m, side) {
@@ -38724,29 +38726,29 @@ const App = (function () {
       const alts = (String(H.alt || '').toUpperCase().match(/VT[A-Z]{2}/g) || []).filter((x, i, a) => a.indexOf(x) === i).slice(0, 2);
       const cm = {}; let nc = 0; const give = (ic, k) => { if (ic && cm[ic] == null) cm[ic] = k != null ? k : 2 + (nc++ % 5); };
       give(m.dep, 0); give(m.dst, 1); alts.forEach(x => give(x)); m.rows.forEach(r => give(r.ap));
-      const specs = m.rows.map(r => ({ r }));
-      { /* the fields in the order of the route (departure → airfields on the way → destination), then the alternates; each field keeps its own colour.
+      const R = m.rows.slice();
+      const LS = [];                                                        // the NAV / COMM columns: one list from the top, airfield by airfield in the order of the route (departure → on the way → destination → alternates)
+      { /* each field = a header row (code, name, runway, elevation) + its navaids and frequencies; own colour per field.
            Short of rows: fewer rows per field first, then the least important field is left out whole (alternates, then the way-points, then the departure) */
         const seq = [m.dep].concat(m.rows.map(r => r.ap), [m.dst], alts).filter((x, i, a) => x && a.indexOf(x) === i);
         const pr = ic => (ic === m.dst ? 9 : ic === m.dep ? 8 : alts.indexOf(ic) >= 0 && ic !== m.dep && ic !== m.dst && !m.rows.some(r => r.ap === ic) ? 1 : 4);
-        let lst = seq.slice(), bls = [];
+        let lst = seq.slice(), bls = []; const need = () => bls.reduce((t, b) => t + b.k + 1, 0);
         for (;;) {
-          for (let cap = 6; cap >= 3; cap--) { bls = lst.map(ic => blockOf(ic, cap)).filter(Boolean); if (specs.length + bls.reduce((t, b) => t + b.k, 0) <= 22) break; }
-          if (specs.length + bls.reduce((t, b) => t + b.k, 0) <= 22 || lst.length <= 2) break;
+          for (let cap = 6; cap >= 3; cap--) { bls = lst.map(ic => blockOf(ic, cap)).filter(Boolean); if (need() <= 22) break; }
+          if (need() <= 22 || lst.length <= 2) break;
           let lo = -1; lst.forEach((ic, x) => { if (lo < 0 || pr(ic) < pr(lst[lo]) || (pr(ic) === pr(lst[lo]) && x > lo)) lo = x; }); lst.splice(lo, 1);
         }
-        bls.forEach(bl => { for (let k = 0; k < bl.k; k++) specs.push({ b: bl, k }); }); }
-      while (specs.length > 22 && specs[specs.length - 1].b) specs.pop();
-      const n = Math.max(15, specs.length);
+        bls.forEach(bl => { LS.push({ bl, hd: 1 }); for (let k = 0; k < bl.k; k++) LS.push({ bl, k }); });
+        while (LS.length > 22) LS.pop(); }
+      const n = Math.max(15, R.length, LS.length);
       const body = h('div', { class: 'fl-rows', style: 'grid-template-rows:repeat(' + n + ',1fr)' });
       for (let i = 0; i < n; i++) {
-        const sp = specs[i], z = i % 2 ? 'z' : '', K = (base, col) => (base || '') + ' ' + (col || z);
+        const r = R[i], ls = LS[i], z = i % 2 ? 'z' : '', K = (base, col) => (base || '') + ' ' + (col || z);
         let c;
-        if (sp && sp.r) {
-          const r = sp.r, first = r.kind === 'first', col = r.ap && cm[r.ap] != null ? 'c' + cm[r.ap] : '', isApt = first || r.kind === 'last' || (r.cl && r.cl.t === 'apt');
-          const nv = splitNav(r.nav);
+        if (r) {
+          const first = r.kind === 'first', col = r.ap && cm[r.ap] != null ? 'c' + cm[r.ap] : '', isApt = first || r.kind === 'last' || (r.cl && r.cl.t === 'apt');
           c = [h('div', { class: 'fl-c nm' + (r.note ? '' : ' one') + (r.kind === 'cp' ? ' cpr' : '') + (r.name.length > 9 ? ' sm' : '') + ' ' + (isApt && col ? col : z) }, h('span', { class: 't' }, r.name), h('span', { class: 'b' }, r.note || '')),
-            cell(nv[0], nv[1], K('', r.nav ? col : '')), cell(r.cu, r.cf, K('', r.cu ? col : '')),
+            cell('', '', z), cell('', '', z),
             cell(first ? '' : r.mc + (r.multi ? '*' : ''), first ? '' : r.mh, K('crs')),
             cell(first ? '' : fmt(r.d, 1), fmt(r.rem, 0), K('')),
             dcell(first ? '' : Math.round(r.ete), first ? '' : Math.round(r.cum), z),
@@ -38754,13 +38756,13 @@ const App = (function () {
             cell(first ? '' : r.tasS, first ? '' : r.gsS, K('')),
             i === n - 1 ? cell('TOTAL', m.fTrip, K('tot')) : cell(r.sFL, r.sFR, K(r.lo ? 'lo' : '')),
             cell('', '', K('act'))];
-        } else if (sp) {
-          const bl = sp.b, k = sp.k, col = 'c' + cm[bl.ic], nv = bl.nav[k], cv = bl.comm[k];
-          c = [h('div', { class: 'fl-c nm one ' + col + (k < bl.k - 1 ? ' nb' : '') }, h('span', { class: 't' }, k === 0 ? bl.ic : ''), h('span', { class: 'b' })),
-            nv ? cell(nv[0], nv[1], col + (nv[2] ? ' mor' : '')) : cell('', '', z), cv ? cell(cv[0], cv[1], col) : cell('', '', z),
-            cell('', '', z), cell('', '', z), dcell('', '', z), cell('', '', 'eta'), cell('', '', z), i === n - 1 ? cell('TOTAL', m.fTrip, K('tot')) : cell('', '', z), cell('', '', K('act'))];
         } else {
           c = [cell('', '', z), cell('', '', z), cell('', '', z), cell('', '', z), cell('', '', z), dcell('', '', z), cell('', '', 'eta'), cell('', '', z), i === n - 1 ? cell('TOTAL', m.fTrip, K('tot')) : cell('', '', z), cell('', '', K('act'))];
+        }
+        if (ls) {
+          const bl = ls.bl, col = 'c' + cm[bl.ic];
+          if (ls.hd) { c[1] = cell(bl.ic, bl.n.slice(0, 13), col + ' lh'); c[2] = cell(bl.rw ? 'RWY ' + bl.rw.split('//')[0].trim().slice(0, 12) : '', bl.el ? 'ELEV ' + bl.el : '', col + ' lh2'); }
+          else { const nv = bl.nav[ls.k], cv = bl.comm[ls.k]; c[1] = cell(nv ? nv[0] : '', nv ? nv[1] : '', col + (nv && nv[2] ? ' mor' : '')); c[2] = cell(cv ? cv[0] : '', cv ? cv[1] : '', col); }
         }
         body.append(...c);
       }
@@ -38867,8 +38869,7 @@ const App = (function () {
             fld('FROM (blank = first point)', txt('fromT', '', true)), fld('TO (blank = last point)', txt('toT', '', true)),
             fld('Alternate · outbound', txt('alt', 'e.g. VTSE, VTPH', true), 'ICAO codes of airfields in the list add their radio frequencies'), fld('Alternate · return', txt('altR', 'e.g. VTPI, VTBD', true)),
             fld('Return take-off time', txt('rEtd', 'HH:MM', false), 'blank = no ETA on the return card'), fld('Return fuel on board', txt('rFob', '', false), 'blank = what is left at the end of the outbound leg'))),
-        h('details', { class: 'fp-sec' }, h('summary', null, 'Nav aid and radio per check point (optional)'),
-          h('div', { class: 'fl-ovn' }, 'Filled in for airfields on the route (first row = ground, last row = tower). Type over any box; clear it to go back to the automatic value.'), ovBox),
+        h('div', { class: 'fl-ovn' }, 'NAV / COMM columns list every airfield on the route once, in route order (departure, airfields on the way, destination, alternates) — from the AIP directory. Add alternates in the Alternate box above.'),
         h('details', { class: 'fp-sec', open: '' }, h('summary', null, 'Printing · A4 landscape'),
           h('div', { class: 'fp-grid' }, fld('Left card', sel('left', [['out', 'Outbound'], ['ret', 'Return'], ['none', '— none —']])), fld('Right card', sel('right', [['out', 'Outbound'], ['ret', 'Return'], ['none', '— none —']])),
             h('label', { class: 'fp-f chk wide' }, h('input', Object.assign({ type: 'checkbox', onchange: e => { set('cut', e.target.checked); drawPrev(); } }, S.cut ? { checked: '' } : {})), h('span', null, 'Dashed cut line between the two cards')))));
