@@ -22370,19 +22370,21 @@ const RPT = (function () {
   /* "via 10 nm Radial 270 VTPH" · "via VTPH R270 10" · "via VTPH 270/10" · "via 5 km rdl 090 PCK" → {ref, brg, nm} | {err} */
   function parseVia(q) {
     let s = String(q || '').replace(/^\s*via\b[\s:,-]*/i, '').replace(/[°º]/g, ' ').replace(/\b(from|of|at|on|the|to)\b/gi, ' ').replace(/\s+/g, ' ').trim();
-    if (!s) return { err: 'พิมพ์ต่อ เช่น via 10 nm Radial 270 VTPH' };
+    if (!s) return { err: 'พิมพ์ต่อ เช่น VTBP 270/10 (เรเดียล 270 ระยะ 10 NM)' };
     const K = '(?:radial|rdl|rad|brg|bearing|r)', U = '(nm|nmi|km|m|ft)?';
     let m, brg, dist, unit, rest;
     if ((m = s.match(new RegExp('(\\d+(?:\\.\\d+)?)\\s*' + U + '\\s*[,/]?\\s*' + K + '\\s*[-:]?\\s*(\\d{1,3})(?!\\d)', 'i')))) { dist = m[1]; unit = m[2]; brg = m[3]; rest = s.replace(m[0], ' '); }
     else if ((m = s.match(new RegExp(K + '\\s*[-:]?\\s*(\\d{1,3})\\s*[,/]?\\s*(\\d+(?:\\.\\d+)?)\\s*' + U + '(?![a-z])', 'i')))) { brg = m[1]; dist = m[2]; unit = m[3]; rest = s.replace(m[0], ' '); }
     else if ((m = s.match(/(?<![\d.])(\d{1,3})\s*\/\s*(\d+(?:\.\d+)?)\s*(nm|nmi|km)?/i))) { brg = m[1]; dist = m[2]; unit = m[3]; rest = s.replace(m[0], ' '); }
-    else return { err: 'ต้องมีระยะและเรเดียล เช่น via 10 nm Radial 270 VTPH' };
+    else return { err: 'ต้องมีระยะและเรเดียล เช่น VTBP 270/10' };
     const ref = (rest.match(/[A-Za-z][A-Za-z0-9]{1,5}/g) || []).filter(t => !/^(nm|nmi|km|ft|radial|rdl|rad|brg|bearing|via|from)$/i.test(t)).pop();
     if (!ref) return { err: 'ไม่พบรหัสสนาม/ navaid (เช่น VTPH)' };
     let nm = num(dist), u = (unit || 'nm').toLowerCase(); nm = u === 'km' ? nm / NM_KM : u === 'm' ? nm / 1852 : u === 'ft' ? nm / 6076.12 : nm;
     brg = num(brg); if (brg > 360) return { err: 'เรเดียลต้อง 0–360°' };
     return { ref: ref.toUpperCase(), brg: brg % 360, nm, dist: num(dist), unit: u };
   }
+  /* short form without "via": "VTBP 270/10" · "VTBP R270/10" · "VTBP 270/10 km" · "270/10 VTBP" (ref + radial/distance) */
+  const isVia = q => { q = String(q || '').trim(); return /^via\b/i.test(q) || /^[A-Za-z][A-Za-z0-9]{1,5}\s*[ ,]\s*(?:r|rdl|rad|brg)?\s*\d{1,3}\s*\/\s*\d*(?:\.\d+)?\s*(?:nm|nmi|km)?$/i.test(q) || /^(?:r|rdl|rad|brg)?\s*\d{1,3}\s*\/\s*\d+(?:\.\d+)?\s*(?:nm|nmi|km)?\s+[A-Za-z][A-Za-z0-9]{1,5}$/i.test(q); };
   function viaPoint(q) {                                           // → {name, lat, lon, info} | {err}
     const v = parseVia(q); if (v.err) return v;
     const r = refPos(v.ref); if (!r) return { err: 'ยังไม่มีพิกัดของ “' + v.ref + '” — ใช้ได้เฉพาะรหัสที่แอพรู้จัก (สนามใน KML, สนามหลักในแอพ, ข้อมูล OpenAIP เมื่อโหลดแล้ว)' };
@@ -22396,7 +22398,7 @@ const RPT = (function () {
     const sc = e => { const hay = (e.ic + ' ' + e.n + ' ' + (e.al || []).join(' ') + ' ' + e.note + ' ' + gl[e.g] + ' ' + (e.proc ? e.proc[3] : '')).toUpperCase(); if (!T.every(t => hay.includes(t))) return -1; return (e.g === 'A' ? 3 : 0) + (e.ic === T[0] ? 4 : 0) + (e.n.toUpperCase() === T[T.length - 1] ? 2 : 0) + (e.n.toUpperCase().startsWith(T[T.length - 1]) ? 1 : 0) + (e.g === 'V' ? 1 : 0) + (e.proc ? 2 : 0); };
     return all().map(e => [sc(e), e]).filter(x => x[0] >= 0).sort((a, b) => b[0] - a[0]).map(x => x[1]);
   }
-  return { all, procPts, refPos, parseVia, viaPoint, search, dest, GL };
+  return { all, procPts, refPos, parseVia, viaPoint, isVia, search, dest, GL };
 })();
 
 class PointsEditor {
@@ -22459,7 +22461,7 @@ class PointsEditor {
   /* search line: reporting points / airfields by text, or "via <dist> nm Radial <brg> <ICAO>" */
   rpBox() {
     const ed = this, MAXR = 40;
-    const inp = h('input', { type: 'text', class: 'rp-in', placeholder: 'ค้นหา reporting point / สนาม  เช่น VTBP KILO · หรือ  via 10 nm Radial 270 VTPH', 'aria-label': 'Search reporting point or via', autocomplete: 'off', spellcheck: 'false' });
+    const inp = h('input', { type: 'text', class: 'rp-in', placeholder: 'ค้นหา reporting point / สนาม  เช่น VTBP KILO · หรือพิมพ์ รหัส เรเดียล/ระยะ NM เช่น VTBP 270/10', 'aria-label': 'Search reporting point or via', autocomplete: 'off', spellcheck: 'false' });
     const list = h('div', { class: 'rp-list', hidden: true }), hint = h('div', { class: 'rp-hint' });
     let items = [], sel = 0;
     const room = () => ed.pts.length < (ed.o.max || 99) || (toast('เส้นทางเต็มแล้ว (สูงสุด ' + (ed.o.max || 99) + ' จุด)', 'err'), false);
@@ -22479,7 +22481,7 @@ class PointsEditor {
     const draw = () => {
       const q = inp.value.trim(); list.innerHTML = ''; hint.textContent = ''; hint.className = 'rp-hint'; items = []; sel = 0;
       if (!q) { list.hidden = true; return; }
-      if (/^via\b/i.test(q)) {
+      if (RPT.isVia(q)) {
         const v = RPT.viaPoint(q);
         if (v.err) { hint.textContent = v.err; hint.className = 'rp-hint bad'; list.hidden = true; return; }
         items = [v]; list.append(h('button', { type: 'button', class: 'rp-r on', onclick: () => { add(v); inp.value = ''; draw(); } }, h('b', null, v.name), h('span', null, v.info + ' → ' + v.lat.toFixed(5) + ', ' + v.lon.toFixed(5)), h('i', null, 'VIA')));
@@ -22487,7 +22489,7 @@ class PointsEditor {
       }
       const res = RPT.search(q); const shown = res.slice(0, MAXR);
       items = shown.map(e => e.proc ? { name: e.ic + ' ' + e.n, pts: RPT.procPts(e), e } : { name: e.g === 'A' || e.g === 'N' ? e.ic : e.n + ' (' + e.ic + ')', lat: e.lat, lon: e.lon, e });
-      if (!shown.length) { hint.textContent = 'ไม่พบ — ลองพิมพ์รหัสสนาม (VTBP) หรือชื่อจุด (KILO) หรือ via 10 nm Radial 270 VTPH'; list.hidden = true; return; }
+      if (!shown.length) { hint.textContent = 'ไม่พบ — ลองพิมพ์รหัสสนาม (VTBP) หรือชื่อจุด (KILO) หรือ รหัส เรเดียล/ระยะ เช่น VTBP 270/10 (หรือ via 10 nm Radial 270 VTPH)'; list.hidden = true; return; }
       shown.forEach((e, i) => list.append(h('button', { type: 'button', class: 'rp-r' + (i ? '' : ' on') + (e.proc ? ' pr' : ''), onclick: () => { add(items[i]); inp.value = ''; draw(); } },
         h('b', null, e.proc ? e.ic : e.g === 'A' || e.g === 'N' ? e.ic : e.n), h('span', e.proc ? { title: e.proc[4] } : null, e.proc ? e.n + ' · ' + e.ac + ' · ' + (items[i].pts.length ? items[i].pts.map(q => q.name).join(' → ') : 'no named points') : (e.g === 'A' || e.g === 'N' ? e.note : e.ic + (e.note ? ' · ' + e.note : ''))), h('i', { class: 'g' + e.g }, RPT.GL[e.g]))));
       if (res.length > MAXR) hint.textContent = 'แสดง ' + MAXR + ' จาก ' + res.length + ' — พิมพ์เพิ่มเพื่อกรอง (เช่น VTBP KILO)';
