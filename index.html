@@ -2720,7 +2720,7 @@ textarea.mcd-in{resize:vertical}
 .mc-half{position:relative;width:148.5mm;height:210mm;box-sizing:border-box;overflow:hidden}
 .mc-cut{position:absolute;left:148.5mm;top:0;bottom:0;border-left:.25mm dashed #bdbdbd;pointer-events:none}
 .mc-hole{position:absolute;left:calc(50% - .125mm);top:4mm;height:8mm;width:0;border-left:.25mm solid #bdbdbd}
-.mc-card{position:absolute;left:11.6mm;top:18.8mm;width:125.3mm;box-sizing:border-box;background:#fff}
+.mc-card{position:absolute;left:9.25mm;top:18.8mm;width:130mm;box-sizing:border-box;background:#fff}
 .mc-grid{display:grid;grid-template-columns:13.62% repeat(6,12.3%) 12.6%;border:.35mm solid #000;line-height:1}
 .mc-c{box-sizing:border-box;min-width:0;min-height:0;overflow:hidden;display:flex;align-items:center;justify-content:center;white-space:nowrap;padding:0 .4mm .3mm;border-right:.25mm solid #505050;border-bottom:.25mm solid #505050;font-size:2.43mm}
 .mc-c.mc-re{border-right:0}.mc-c.mc-be{border-bottom:0}
@@ -2748,9 +2748,9 @@ textarea.mcd-in{resize:vertical}
 .mm-sheet{width:297mm;height:210mm;display:flex;flex-direction:row}
 .mm-cell{position:relative;width:148.5mm;height:210mm;box-sizing:border-box;padding:4mm;flex:none;--pt:4mm}
 .mm-cell.hole{--pt:14mm}
-.mm-in{position:absolute;left:4mm;right:4mm;top:var(--pt);bottom:4mm;overflow:hidden}
+.mm-in{position:absolute;left:9.25mm;width:130mm;top:var(--pt);height:183.9mm;overflow:hidden}
 .mm-flat{position:absolute;inset:0}.mm-flat svg{width:100%;height:100%;display:block}
-.mm-rot{position:absolute;left:50%;top:50%;width:calc(210mm - var(--pt) - 4mm);height:calc(148.5mm - 8mm);transform:translate(-50%,-50%) rotate(90deg)}.mm-rot svg{width:100%;height:100%;display:block}
+.mm-rot{position:absolute;left:50%;top:50%;width:183.9mm;height:130mm;transform:translate(-50%,-50%) rotate(90deg)}.mm-rot svg{width:100%;height:100%;display:block}
 .mm-cut{position:absolute;left:148.5mm;top:0;bottom:0;border-left:.25mm dashed #bdbdbd;pointer-events:none}
 
 @media print{
@@ -3113,6 +3113,67 @@ html[data-home="1"] #navhub{display:none}
   html[data-fp-print="1"] #fp-print,html[data-fp-print="1"] #fp-print *{visibility:visible!important}
   html[data-fp-print="1"] #fp-print .fp-sheet{width:181.5mm;height:297mm;aspect-ratio:auto;overflow:hidden}
   html[data-fp-print="1"]{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+/* ---------- NAVIGATION · Flight LOG (kneeboard card 130 mm wide per leg; A4 landscape sheet = two cards) ---------- */
+.hm-wrap.fl-view{max-width:1500px}
+.fl-st{display:flex;flex-direction:column;gap:4px}
+.fl-ok{font-size:12px;color:var(--mute);line-height:1.45}.fl-ok.bad{color:#ff8a80}
+.fl-warn{font-size:11.5px;color:#ffcf6b;line-height:1.4}
+.fl-empty{padding:30px 14px;text-align:center;color:var(--mute);font-size:13px;background:#0a131c;border-radius:8px}
+.fl-prev-box{width:100%;min-width:0}
+.fl-fit{position:relative;overflow:hidden;background:#fff;box-shadow:0 8px 30px rgba(0,0,0,.5);border-radius:4px}
+.fl-man{display:flex;flex-direction:column;gap:5px}
+.fl-mrow{display:grid;grid-template-columns:minmax(0,1fr) 62px 62px 30px;gap:5px;align-items:center}
+.fl-mrow.hd{font-size:10.5px;color:var(--dim)}
+.fl-mrow input{width:100%;font:inherit;font-size:13px;color:var(--ink);background:#0a131c;border:1px solid var(--line2);border-radius:7px;padding:5px 7px;min-width:0}
+.fl-ov{display:flex;flex-direction:column;gap:4px;padding:2px 12px 12px;max-height:360px;overflow:auto}
+.fl-ovn,.fl-hint{padding:2px 12px 6px;font-size:11px;color:var(--dim);line-height:1.45}
+.fl-ovh{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--amber);margin-top:6px}
+.fl-orow{display:grid;grid-template-columns:70px minmax(0,1fr) minmax(0,1fr);gap:5px;align-items:center;font-size:11.5px;color:var(--ink)}
+.fl-orow b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.fl-orow input{width:100%;font:inherit;font-size:12px;color:var(--ink);background:#0a131c;border:1px solid var(--line2);border-radius:6px;padding:4px 6px;min-width:0}
+#fl-print{display:none}
+/* the sheet (millimetres, so it prints at true size) */
+.fl-sheet{position:relative;width:297mm;height:210mm;display:flex;background:#fff;color:#000;box-sizing:border-box;font-family:Arial,Helvetica,sans-serif;line-height:1.1;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.fl-half{position:relative;width:148.5mm;height:210mm;flex:none;overflow:hidden}
+.fl-cut{position:absolute;left:148.5mm;top:0;bottom:0;border-left:.25mm dashed #bdbdbd;pointer-events:none}
+.fl-card{position:absolute;left:9.25mm;top:8mm;width:130mm;height:194mm;box-sizing:border-box;border:.35mm solid #000;display:flex;flex-direction:column;overflow:hidden;background:#fff}
+.fl-bar{display:flex;justify-content:space-between;align-items:center;background:#000;color:#fff;padding:0 1.6mm;height:5.2mm;flex:none;font-size:2.5mm;white-space:nowrap}
+.fl-bar b{font-size:2.9mm;letter-spacing:.06em}
+.fl-hd{display:grid;grid-template-columns:34fr 30fr 33fr 33fr;flex:none;border-bottom:.3mm solid #000}
+.fl-l{font-size:1.9mm;color:#222;background:#dfe9df;padding:.2mm 1mm;border-right:.2mm solid #555;border-bottom:.2mm solid #555;white-space:nowrap;overflow:hidden;line-height:2.4mm}
+.fl-v{height:5.6mm;border-right:.2mm solid #555;border-bottom:.2mm solid #555;display:flex;align-items:center;justify-content:center;font-size:2.9mm;overflow:hidden;white-space:nowrap;padding:0 .6mm}
+.fl-v.b{font-weight:700;font-size:3.5mm}
+.fl-hd>:nth-child(4n){border-right:0}
+.fl-tb{display:grid;grid-template-columns:23fr 18fr 14fr 10fr 11fr 11fr 12fr 15fr 16fr;flex:1;min-height:0;grid-template-rows:auto 1fr}
+.fl-th{background:#e7e7e7;border-right:.2mm solid #555;border-bottom:.3mm solid #000;text-align:center;padding:.3mm .2mm;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
+.fl-th span{font-size:2.1mm;font-weight:700;line-height:2.5mm}.fl-th em{font-style:normal;font-size:1.6mm;color:#333;line-height:2mm;white-space:nowrap}
+.fl-th:nth-child(9){border-right:0}
+.fl-rows{grid-column:1/-1;display:grid;grid-template-columns:23fr 18fr 14fr 10fr 11fr 11fr 12fr 15fr 16fr;min-height:0}
+.fl-c{border-right:.2mm solid #888;border-bottom:.2mm solid #888;display:flex;flex-direction:column;justify-content:stretch;min-height:0;min-width:0;overflow:hidden}
+.fl-c:nth-child(9n){border-right:0}
+.fl-c .t,.fl-c .b{flex:1;display:flex;align-items:center;justify-content:center;font-size:2.8mm;white-space:nowrap;overflow:hidden;min-height:0;padding:0 .4mm}
+.fl-c .b{border-top:.15mm dotted #999;font-size:2.6mm}
+.fl-c.nm .t{justify-content:flex-start;font-weight:700;font-size:3.2mm;padding-left:1mm}.fl-c.nm.sm .t{font-size:2.5mm}.fl-c.nm .b{justify-content:flex-start;padding-left:1mm;font-size:2.3mm;color:#333}
+.fl-c.crs .t{color:#c00000;font-weight:700}
+.fl-c.lo .b{color:#c00000;font-weight:700}
+.fl-c.eta{background:#fff6bf}.fl-c.act{background:#e1f3e1}
+.fl-fq{flex:none;border-top:.3mm solid #000}
+.fl-fh{background:#e7e7e7;font-size:2.1mm;font-weight:700;text-align:center;line-height:3.4mm;border-bottom:.2mm solid #555}
+.fl-fl{font-family:"Courier New",ui-monospace,Menlo,monospace;font-weight:700;font-size:2.6mm;height:3.9mm;line-height:3.9mm;padding:0 1.2mm;white-space:pre;overflow:hidden;border-bottom:.15mm solid #bbb}
+.fl-pr{flex:none;border-top:.3mm solid #000}
+.fl-prg{display:grid;grid-template-columns:14fr 24fr 14fr 14fr 14fr 26fr 24fr}
+.fl-pt{font-size:1.8mm;font-weight:700;text-align:center;background:#f0f0f0;border-right:.2mm solid #555;border-bottom:.2mm solid #555;line-height:3mm;white-space:nowrap;overflow:hidden}
+.fl-pc{height:5.2mm;border-right:.2mm solid #888;border-bottom:.2mm solid #888}
+.fl-pt:nth-child(7n),.fl-pc:nth-child(7n){border-right:0}
+@media print{
+  html[data-fl-print]{filter:none!important}
+  html[data-fl-print],html[data-fl-print] body{overflow:visible!important;height:auto!important;position:static!important;background:#fff!important;margin:0!important;padding:0!important}
+  html[data-fl-print="1"] body>*:not(#fl-print){display:none!important}
+  html[data-fl-print="1"] #fl-print{display:block!important;width:297mm;height:210mm;overflow:hidden}
+  html[data-fl-print="1"] #fl-print,html[data-fl-print="1"] #fl-print *{visibility:visible!important}
+  html[data-fl-print="1"] #fl-print .fl-sheet{transform:none!important}
+  html[data-fl-print="1"]{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 
 </style>
@@ -38198,7 +38259,7 @@ const App = (function () {
   const NAVHUB_ITEMS = [
     { id: 'nav', title: 'Navigation', icon: 'nav', desc: 'Cross-country route: TC, WCA, GS, time and fuel for every leg', ready: true },
     { id: 'fp', title: 'Flight Plan', icon: 'fplan', desc: 'Fill in the RTAF flight plan form (ทอ.คปอ.001), preview it and print or save as PDF', ready: true, view: true },
-    { id: 'log', title: 'Flight LOG', icon: 'flog', desc: 'Flight log', ready: false }
+    { id: 'log', title: 'Flight LOG', icon: 'flog', desc: 'Kneeboard flight log, one 13 cm card per leg: check points, courses, times, fuel and radio frequencies from the Navigation route', ready: true, view: true }
   ];
   /* ---- FLIGHT PLAN: the RTAF form ทอ.คปอ.001 (ICAO FPL) filled in on screen, shown on the scan of the real form, printed or saved as PDF ---- */
   const FPL = (function () {
@@ -38369,14 +38430,278 @@ const App = (function () {
     }
     return { build, redraw: draw };
   })();
+  /* ---- FLIGHT LOG: kneeboard card 130 mm wide, ONE leg per card (outbound or return), built from the Navigation route (or typed checkpoints) with the Navigation planner's own
+         engine (C.navProfile: climb / cruise / descent, wind, fuel); radio frequencies and navaids of the airfields from APT_DIR. A4 landscape sheet = two cards side by side (cut line between). ---- */
+  const FLOG = (function () {
+    const KEY = 'au23a.flog.v1';
+    const DEF = () => ({ src: 'nav', ac: 'AU-23A', tail: '', pilot: '', alt: '', altR: '', fromT: '', toT: '', rEtd: '', rFob: '', left: 'out', right: 'ret', cut: true, manFrom: '', man: [{ n: '', mc: '', d: '' }, { n: '', mc: '', d: '' }, { n: '', mc: '', d: '' }], ov: {} });
+    let S = DEF(), saveT = 0, prevBox = null, stBox = null, ovBox = null, manBox = null, M = { out: null, ret: null, err: '', info: '' };
+    function load() {
+      S = DEF(); let j = null; try { j = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { /* ignore */ }
+      if (j && typeof j === 'object') Object.keys(S).forEach(k => { if (k in j && typeof j[k] === typeof S[k]) S[k] = j[k]; });
+      if (!Array.isArray(S.man) || !S.man.length) S.man = DEF().man;
+    }
+    function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* ignore */ } }, 300); }
+
+    /* ---- airfield data (APT_DIR: radio frequencies and navaids of 48 fields) ---- */
+    const D = () => (window.APT_DIR && window.APT_DIR.apt ? window.APT_DIR : null);
+    const gcNm = (a, b, c, d) => { const r = Math.PI / 180, x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2; return 2 * 3440.065 * Math.asin(Math.sqrt(x)); };
+    let IDX = null;
+    function aptIdx() {                                                   // airfield coordinates: the GPS 296 database (all Thai airfields) + the minimap's known fields + APT_DIR.ll
+      if (IDX) return IDX; IDX = {};
+      try { (GPS_DB.A || []).forEach(a => { if (/^VT[A-Z]{2}$/.test(a[0]) && Number.isFinite(+a[2]) && Number.isFinite(+a[3])) IDX[a[0]] = [+a[2], +a[3]]; }); } catch (e) { /* ignore */ }
+      try { const K = MC.mm.knownAll(); Object.keys(K).forEach(c => { if (K[c] && Number.isFinite(+K[c][0])) IDX[c] = [+K[c][0], +K[c][1]]; }); } catch (e) { /* ignore */ }
+      try { const q = window.APT_DIR.ll || {}; Object.keys(q).forEach(c => { if (q[c] && Number.isFinite(+q[c][0])) IDX[c] = [+q[c][0], +q[c][1]]; }); } catch (e) { /* ignore */ }
+      return IDX;
+    }
+    function aptOf(name, lat, lon) {
+      const d = D(); if (!d) return null;
+      const m = /\b(VT[A-Z]{2})\b/.exec(String(name || '').toUpperCase()); if (m && d.apt[m[1]]) return m[1];
+      if (Number.isFinite(lat) && Number.isFinite(lon)) {
+        const ix = aptIdx(); let best = null, bd = 1.6;
+        Object.keys(ix).forEach(id => { if (d.apt[id]) { const x = gcNm(lat, lon, ix[id][0], ix[id][1]); if (x < bd) { bd = x; best = id; } } });
+        return best;
+      }
+      return null;
+    }
+    const VHF = /^1[0-3]\d\.\d{1,3}$/;
+    function fval(id, lab, vhfOnly) {
+      const d = D(), a = d && d.apt[id]; if (!a) return '';
+      const f = a.f.find(x => x[0] === lab); if (!f) return '';
+      const parts = String(f[1]).split('/').map(s => s.trim()), v = parts.find(s => VHF.test(s));
+      return v || (vhfOnly ? '' : parts[0] || '');
+    }
+    function navaid(id) {
+      const t = [['VOR/DME', 'VOR'], ['DVOR/DME', 'VOR'], ['VOR', 'VOR'], ['TACAN', 'TAC'], ['TAC', 'TAC'], ['NDB', 'NDB']];
+      for (let i = 0; i < t.length; i++) { const v = fval(id, t[i][0]); if (v) return t[i][1] + ' ' + v; }
+      return '';
+    }
+    function freqLine(id) {
+      if (!id) return '';
+      const out = [], seen = {};
+      ['ATIS', 'GND', 'TWR', 'DEP', 'APP', 'ARR'].forEach(l => { const v = fval(id, l, true); if (v && !seen[v]) { seen[v] = 1; out.push(l + ' ' + v); } });
+      return id + '   ' + (out.join('   ') || '—');
+    }
+    const short = n => { n = String(n || '').trim(); let m = /\((VT[A-Z]{2})\)\s*$/.exec(n); if (m) return m[1]; m = /^(VT[A-Z]{2})\b/.exec(n); return m && n.length <= 8 ? m[1] : n; };
+    const hhmm = s => { const m = /(\d{1,2}):?(\d{2})/.exec(String(s == null ? '' : s)); return m ? m[1].padStart(2, '0') + m[2] : ''; };
+    const parseHM = s => { const m = /^\s*(\d{1,2}):?(\d{2})\s*$/.exec(String(s || '')); return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : null; };
+    const p3 = x => (Number.isFinite(x) ? String(Math.round(((x % 360) + 360) % 360) % 360).padStart(3, '0') : '');
+
+    /* ---- the numbers: the Navigation inputs (speeds, wind, fuel, profile) + the route ---- */
+    function navInputs() {
+      const N = MODS.nav; if (!N || !N.inputs || !N.editor) return { err: 'The Navigation planner is not ready.' };
+      const rd = readVals(N); if (rd.bad.length) return { err: 'Check the Navigation inputs: ' + rd.bad.join(' · ') };
+      const v = rd.v, u = FUEL_KG[v.fuU] ? v.fuU : 'kg', k = FUEL_KG[u], w = Object.assign({}, v);
+      ['fob', 'bingo', 'ff', 'climbFf', 'descFf'].forEach(x => { w[x] = v[x] * k; });
+      return { v, w, u, k };
+    }
+    function routePts(ni) {
+      if (S.src === 'nav') return MODS.nav.editor.pts.map(p => ({ name: p.name, lat: p.lat, lon: p.lon, alt: p.alt }));
+      const pts = [{ name: S.manFrom || 'DEP', lat: 10, lon: 100 }]; let cur = [10, 100];
+      S.man.forEach(r => {
+        const mc = parseFloat(r.mc), d = parseFloat(r.d); if (!(d > 0) || !Number.isFinite(mc)) return;
+        cur = C.destination(cur, (((mc + ni.v.varE) % 360) + 360) % 360, C.nm2m(d)); pts.push({ name: String(r.n || '').trim() || 'PT ' + pts.length, lat: cur[0], lon: cur[1] });
+      });
+      return pts;
+    }
+    function leg(dir, ni, wps0, endFuel) {
+      const w = ni.w, k = ni.k, rev = dir === 'ret', wps = rev ? wps0.slice().reverse() : wps0, o = { dir, rows: [], msgs: [], rev };
+      const etd = rev ? parseHM(S.rEtd) : ni.v.etd, rf = parseFloat(S.rFob);
+      const fob = rev ? (String(S.rFob).trim() !== '' && Number.isFinite(rf) ? rf * k : endFuel) : w.fob;
+      const ovr = String(w.terrOvr || '').split(/[\s,;]+/).filter(Boolean).map(x => parseFloat(x));
+      const plan = C.navProfile({ wps, tas: w.tas, ff: w.ff, reserveMin: w.reserve, wd: w.wd, ws: w.ws, varE: w.varE, depMin: etd == null ? 0 : etd, fob: Number.isFinite(fob) ? fob : w.fob,
+        cruiseAlt: w.cruiseAlt, depElev: rev ? w.dstElev : w.depElev, dstElev: rev ? w.depElev : w.dstElev, roc: w.roc, climbTas: w.climbTas, descMethod: w.descMethod, rod: w.rod, climbFf: w.climbFf, descFf: w.descFf,
+        bingo: w.bingo, fuK: k, fuL: FUEL_LBL[ni.u], terrain: w.terrain, mountain: w.mountain, terrOvr: ovr });
+      const L = plan.legs; if (!L.length || L.some(l => !l.ok)) { o.err = (plan.warnings && plan.warnings[0]) || 'No solution for this route and wind.'; return o; }
+      plan.warnings.forEach(x => o.msgs.push(x)); (plan.msgs || []).forEach(x => { if (x && x.t !== 'i') o.msgs.push(x.x); });
+      const T = plan.totals, byName = {}; wps.forEach(p => { byName[p.name] = p; });
+      const fv = (kg, d) => (Number.isFinite(kg) ? fmt(kg / k, ni.u === 'gal' ? 1 : d) : '');
+      const etaOf = s => (etd == null ? '' : hhmm(s));
+      const apAt = (nm, p) => aptOf(nm, p && p.lat, p && p.lon);
+      const first = apAt(wps[0].name, wps[0]), last = apAt(wps[wps.length - 1].name, wps[wps.length - 1]);
+      const rows = [{ name: short(wps[0].name), note: '', rem: T.distNm, eta: etd == null ? '' : hhmm(fmtClockMin(etd)), fRem: fob, ap: first, kind: 'first' }];
+      let cd = 0;
+      const push = (nm, note, tc, mh, dNm, ete, cum, eta, fl, fr, ap, kind) => { cd += dNm; rows.push({ name: short(nm), note, mc: p3(tc - w.varE), mh: p3(mh), d: dNm, rem: Math.max(0, T.distNm - cd), ete, cum, eta: etaOf(eta), fLeg: fl, fRem: fr, ap, kind }); };
+      if (plan.segs) {
+        plan.segs.forEach((sg, i) => {
+          const cp = (plan.cps || []).find(c => c.id === sg.to), p = byName[sg.to], isEnd = i === plan.segs.length - 1;
+          const alt = cp ? Math.round(cp.alt).toLocaleString('en-US') + ' ft' : (p && p.alt != null && p.alt !== '' && !isEnd ? Math.round(p.alt).toLocaleString('en-US') + ' ft' : '');
+          push(sg.to, alt, sg.tc, sg.mh, sg.distNm, sg.eteMin, sg.cumMin, sg.eta, sg.fuel, sg.fuelRem, p ? apAt(sg.to, p) : null, cp ? 'cp' : isEnd ? 'last' : 'wp');
+        });
+      } else {
+        let cum = 0, fr = fob; L.forEach((l, i) => { cum += l.eteMin; fr -= l.fuel; push(l.to, '', l.tc, l.mh, l.distNm, l.eteMin, cum, l.eta, l.fuel, fr, apAt(l.to, byName[l.to]), i === L.length - 1 ? 'last' : 'wp'); });
+      }
+      rows[rows.length - 1].kind = 'last';
+      /* radio and navaid defaults for airfields on the route; the first row is the departure (ground), the last the arrival (tower) */
+      rows.forEach(r => {
+        r.auto = { nav: '', u: '', f: '' };
+        if (!r.ap) return;
+        r.auto.nav = navaid(r.ap);
+        const pick = r.kind === 'first' ? ['GND', 'TWR'] : r.kind === 'last' ? ['TWR', 'APP'] : ['APP', 'TWR'];
+        for (let i = 0; i < pick.length; i++) { const f = fval(r.ap, pick[i], true); if (f) { r.auto.u = pick[i]; r.auto.f = f; break; } }
+      });
+      const floor = Math.max(T.reserveFuel, w.bingo || 0);
+      rows.forEach((r, i) => {
+        const x = S.ov[dir + '|' + i + '|' + r.name] || {};
+        r.nav = x.n != null && x.n !== '' ? x.n : r.auto.nav;
+        const c = x.c != null && x.c !== '' ? String(x.c).trim() : '', sp = c.indexOf(' ');
+        r.cu = c ? (sp < 0 ? c : c.slice(0, sp)) : r.auto.u; r.cf = c ? (sp < 0 ? '' : c.slice(sp + 1)) : r.auto.f;
+        r.sFL = Number.isFinite(r.fLeg) ? fv(r.fLeg, 1) : ''; r.sFR = Number.isFinite(r.fRem) ? fv(r.fRem, 0) : '';
+        r.lo = Number.isFinite(r.fRem) && r.fRem < floor;
+      });
+      const lastR = rows[rows.length - 1];
+      if (lastR.lo) o.msgs.push('Fuel left at the end (' + fv(lastR.fRem, 0) + ' ' + FUEL_LBL[ni.u] + ') is below the ' + (w.bingo > T.reserveFuel ? 'BINGO fuel' : 'reserve') + ' (' + fv(floor, 0) + ' ' + FUEL_LBL[ni.u] + ') — shown in red.');
+      o.rows = rows; o.total = T.distNm; o.fuelEnd = rows[rows.length - 1].fRem; o.eteTot = T.eteMin; o.fuelTrip = T.tripFuel;
+      o.hdr = {
+        from: (rev ? S.toT : S.fromT) || short(wps[0].name), to: (rev ? S.fromT : S.toT) || short(wps[wps.length - 1].name), alt: rev ? S.altR : S.alt,
+        total: fmt(T.distNm, 0), tot: etd == null ? '' : hhmm(fmtClockMin(etd)), fuel: fv(fob, 0),
+        ac: (S.ac || '') + (S.tail ? ' / ' + S.tail : ''), pilot: S.pilot, unit: FUEL_LBL[ni.u], tas: w.tas, wind: pad3(w.wd) + '/' + w.ws, vr: (w.varE >= 0 ? w.varE + '°E' : -w.varE + '°W'), alt1: w.cruiseAlt
+      };
+      o.dep = first; o.dst = last; return o;
+    }
+    const fmtClockMin = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+    function compute() {
+      M = { out: null, ret: null, err: '', info: '' };
+      const ni = navInputs(); if (ni.err) { M.err = ni.err; return; }
+      const wps = routePts(ni);
+      if (wps.length < 2) { M.err = S.src === 'nav' ? 'Add at least two waypoints in the Navigation planner (or switch to typed checkpoints).' : 'Type at least one checkpoint with a magnetic course and a distance.'; return; }
+      const out = leg('out', ni, wps, NaN); if (out.err) { M.err = 'Outbound: ' + out.err; return; }
+      const ret = leg('ret', ni, wps, out.fuelEnd); M.out = out; M.ret = ret.err ? null : ret; if (ret.err) M.err = 'Return: ' + ret.err;
+      M.info = (S.src === 'nav' ? 'Route from the Navigation planner' : 'Typed checkpoints') + ' · ' + (wps.length - 1) + ' legs · ' + fmt(out.total, 0) + ' NM · cruise ' + (out.hdr.alt1 > 0 ? Math.round(out.hdr.alt1).toLocaleString('en-US') + ' ft' : 'no profile') + ' · TAS ' + out.hdr.tas + ' kt · wind ' + out.hdr.wind + ' · variation ' + out.hdr.vr + ' · fuel in ' + out.hdr.unit;
+    }
+
+    /* ---- the card ---- */
+    const cell = (t, b, cls) => h('div', { class: 'fl-c' + (cls ? ' ' + cls : '') }, h('span', { class: 't' }, t == null ? '' : String(t)), h('span', { class: 'b' }, b == null ? '' : String(b)));
+    function cardEl(m) {
+      const H = m.hdr, n = Math.max(12, m.rows.length), lab = t => h('div', { class: 'fl-l' }, t), val = (t, c) => h('div', { class: 'fl-v' + (c ? ' ' + c : '') }, h('span', null, t || ''));
+      const th = (a, b) => h('div', { class: 'fl-th' }, h('span', null, a), h('em', null, b));
+      const body = h('div', { class: 'fl-rows', style: 'grid-template-rows:repeat(' + n + ',1fr)' });
+      for (let i = 0; i < n; i++) {
+        const r = m.rows[i];
+        if (!r) { body.append(cell('', ''), cell('', ''), cell('', ''), cell('', ''), cell('', ''), cell('', ''), cell('', '', 'eta'), cell('', ''), cell('', '', 'act')); continue; }
+        const first = r.kind === 'first';
+        body.append(
+          h('div', { class: 'fl-c nm' + (r.name.length > 12 ? ' sm' : '') }, h('span', { class: 't' }, r.name), h('span', { class: 'b' }, r.note || '')),
+          cell(r.nav, ''), cell(r.cu, r.cf),
+          cell(first ? '' : r.mc, first ? '' : r.mh, 'crs'),
+          cell(first ? '' : fmt(r.d, 1), fmt(r.rem, 0)),
+          cell(first ? '' : Math.round(r.ete), first ? '' : Math.round(r.cum)),
+          cell(r.eta, '', 'eta'),
+          cell(r.sFL, r.sFR, r.lo ? 'lo' : ''),
+          cell('', '', 'act'));
+      }
+      const fl = [m.dep, m.dst]; (String(H.alt || '').toUpperCase().match(/VT[A-Z]{2}/g) || []).slice(0, 2).forEach(x => fl.push(x));
+      const freqs = h('div', { class: 'fl-fq' }, h('div', { class: 'fl-fh' }, 'RADIO FREQUENCIES (VHF) · ' + (m.rev ? 'RETURN' : 'OUTBOUND')),
+        [0, 1, 2, 3].map(i => h('div', { class: 'fl-fl' }, fl[i] && D() && D().apt[fl[i]] ? freqLine(fl[i]) : '')));
+      const pr = h('div', { class: 'fl-pr' }, h('div', { class: 'fl-fh' }, 'POSITION REPORT'),
+        h('div', { class: 'fl-prg' }, ['IDENT', 'POSITION', 'TIME', 'ALT', 'IFR/VFR', 'EST NEXT FIX', 'NAME OF REPTG PT'].map(t => h('div', { class: 'fl-pt' }, t)),
+          Array.from({ length: 21 }, () => h('div', { class: 'fl-pc' }))));
+      return h('div', { class: 'fl-card' },
+        h('div', { class: 'fl-bar' }, h('b', null, 'FLIGHT LOG · ' + (m.rev ? 'RETURN' : 'OUTBOUND')), h('span', null, 'TAS ' + H.tas + ' kt · WIND ' + H.wind + ' · VAR ' + H.vr)),
+        h('div', { class: 'fl-hd' }, lab('AIRCRAFT TYPE AND NO.'), lab('PILOT'), lab('FROM'), lab('TO'), val(H.ac), val(H.pilot), val(H.from, 'b'), val(H.to, 'b'),
+          lab('ALTERNATE'), lab('TOTAL DIST (NM)'), lab('TAKE OFF TIME'), lab('FUEL ON BOARD (' + H.unit + ')'), val(H.alt), val(H.total, 'b'), val(H.tot, 'b'), val(H.fuel, 'b')),
+        h('div', { class: 'fl-tb' }, th('ROUTE', '(check point)'), th('NAV AID', 'type · freq · ident'), th('COMM', 'unit · freq'), th('MC', 'MH'), th('LEG', 'REMAIN NM'), th('ETE', 'TOTAL min'), th('ETA', 'ATA'), th('FUEL EST', 'leg · remain'), th('ACTUAL', 'fuel remain'), body),
+        freqs, pr);
+    }
+    const pickM = s => (s === 'out' ? M.out : s === 'ret' ? M.ret : null);
+    function sheetEl() {
+      return h('div', { class: 'fl-sheet' }, [S.left, S.right].map(s => h('div', { class: 'fl-half' }, pickM(s) ? cardEl(pickM(s)) : null)), S.cut ? h('div', { class: 'fl-cut' }) : null);
+    }
+
+    /* ---- screen: form + preview ---- */
+    function fitPrev() {
+      if (!prevBox) return; const f = prevBox.firstChild; if (!f || !f.firstChild) return; const sh = f.firstChild, pw = sh.offsetWidth, ph = sh.offsetHeight, w = prevBox.clientWidth; if (!pw || !w) return;
+      const k = Math.min(1, w / pw); sh.style.transform = 'scale(' + k + ')'; sh.style.transformOrigin = '0 0'; f.style.width = pw * k + 'px'; f.style.height = ph * k + 'px';
+    }
+    function drawPrev() {
+      compute();
+      if (stBox) { stBox.replaceChildren(h('div', { class: 'fl-ok' + (M.err ? ' bad' : '') }, M.err || M.info), ...[M.out, M.ret].filter(Boolean).reduce((a, m) => a.concat(m.msgs.map(x => h('div', { class: 'fl-warn' }, (m.rev ? 'Return: ' : 'Outbound: ') + x))), [])); }
+      if (!prevBox) return;
+      if (!M.out) { prevBox.replaceChildren(h('div', { class: 'fl-empty' }, M.err || 'No route.')); return; }
+      prevBox.replaceChildren(h('div', { class: 'fl-fit' }, sheetEl())); fitPrev();
+    }
+    function drawMan() {
+      if (!manBox) return; manBox.hidden = S.src !== 'man'; if (S.src !== 'man') return;
+      const inp = (v, ph, fn, extra) => h('input', Object.assign({ type: 'text', value: v, placeholder: ph, autocomplete: 'off', spellcheck: 'false', oninput: e => { fn(e.target.value); save(); drawPrev(); drawOv(); } }, extra || {}));
+      manBox.replaceChildren(
+        h('div', { class: 'fl-mrow hd' }, h('span', null, 'Check point (arrive at)'), h('span', null, 'MC °'), h('span', null, 'Leg NM'), h('span')),
+        h('div', { class: 'fl-mrow' }, inp(S.manFrom, 'Departure (e.g. VTBK)', v => { S.manFrom = v; }), h('span'), h('span'), h('span')),
+        ...S.man.map((r, i) => h('div', { class: 'fl-mrow' }, inp(r.n, 'Check point', v => { r.n = v; }), inp(r.mc, '000', v => { r.mc = v; }, { inputmode: 'decimal' }), inp(r.d, '0.0', v => { r.d = v; }, { inputmode: 'decimal' }),
+          h('button', { class: 'btn sm ghost', type: 'button', title: 'Remove this row', onclick: () => { S.man.splice(i, 1); if (!S.man.length) S.man.push({ n: '', mc: '', d: '' }); save(); drawMan(); drawPrev(); drawOv(); } }, '×'))),
+        h('button', { class: 'btn sm ghost', type: 'button', onclick: () => { if (S.man.length < 20) S.man.push({ n: '', mc: '', d: '' }); save(); drawMan(); } }, '＋ Add a check point'));
+    }
+    function drawOv() {
+      if (!ovBox) return;
+      const parts = [];
+      [M.out, M.ret].filter(Boolean).forEach(m => {
+        parts.push(h('div', { class: 'fl-ovh' }, m.rev ? 'Return' : 'Outbound'));
+        m.rows.forEach((r, i) => {
+          const key = m.dir + '|' + i + '|' + r.name, x = S.ov[key] || {};
+          const f = (k, ph) => h('input', { type: 'text', value: x[k] || '', placeholder: ph, autocomplete: 'off', spellcheck: 'false', oninput: e => { const o = S.ov[key] || (S.ov[key] = {}); o[k] = e.target.value; if (!o.n && !o.c) delete S.ov[key]; save(); drawPrev(); } });
+          parts.push(h('div', { class: 'fl-orow' }, h('b', null, r.name), f('n', r.auto.nav || 'NAV (e.g. VOR 114.5)'), f('c', r.auto.u ? r.auto.u + ' ' + r.auto.f : 'COMM (e.g. APP 127.75)')));
+        });
+      });
+      ovBox.replaceChildren(...(parts.length ? parts : [h('div', { class: 'fl-hint' }, 'Nothing to edit until a route is calculated.')]));
+    }
+    function printNow() {
+      compute(); if (!M.out) { if (typeof toast === 'function') toast(M.err || 'No route', 'err'); return; }
+      const host = h('div', { id: 'fl-print' }); host.append(sheetEl()); document.body.append(host);
+      const css = document.createElement('style'); css.id = 'fl-page-css'; css.textContent = '@page{size:A4 landscape;margin:0}'; document.head.append(css);
+      document.documentElement.dataset.flPrint = '1';
+      const done = () => { host.remove(); css.remove(); delete document.documentElement.dataset.flPrint; window.removeEventListener('afterprint', done); };
+      window.addEventListener('afterprint', done);
+      setTimeout(() => { try { window.print(); } catch (e) { done(); } if (navigator.webdriver) setTimeout(done, 300); }, 150);
+    }
+    function build(box) {
+      load();
+      const set = (k, v) => { S[k] = v; save(); };
+      const txt = (k, ph, up, after) => h('input', { type: 'text', value: S[k], placeholder: ph || '', autocomplete: 'off', spellcheck: 'false', oninput: e => { let v = e.target.value; if (up) { const u = v.toUpperCase(); if (u !== v) { const p = e.target.selectionStart; e.target.value = u; try { e.target.setSelectionRange(p, p); } catch (x) { /* ignore */ } v = u; } } set(k, v); drawPrev(); if (after) after(); } });
+      const sel = (k, opts, fn) => h('select', { onchange: e => { set(k, e.target.value); if (fn) fn(); drawPrev(); drawOv(); } }, opts.map(o => h('option', Object.assign({ value: o[0] }, S[k] === o[0] ? { selected: '' } : {}), o[1])));
+      const fld = (l, c, hint, wide) => h('label', { class: 'fp-f' + (wide ? ' wide' : '') }, h('span', null, l), c, hint ? h('em', null, hint) : null);
+      stBox = h('div', { class: 'fl-st' }); ovBox = h('div', { class: 'fl-ov' }); manBox = h('div', { class: 'fl-man' });
+      const side = h('div', { class: 'fp-form' },
+        h('details', { class: 'fp-sec', open: '' }, h('summary', null, 'Route'),
+          h('div', { class: 'fp-grid' }, fld('Check points from', sel('src', [['nav', 'Navigation planner route'], ['man', 'Typed here']], () => drawMan()), 'Speeds, wind, variation, fuel and climb / descent always come from the Navigation planner', true),
+            h('div', { class: 'fp-f wide' }, h('button', { class: 'btn sm', type: 'button', onclick: () => A.activate('nav') }, 'Open the Navigation planner ▶')), h('div', { class: 'fp-f wide' }, manBox))),
+        h('details', { class: 'fp-sec', open: '' }, h('summary', null, 'Flight'),
+          h('div', { class: 'fp-grid' }, fld('Aircraft type', txt('ac', 'AU-23A', true)), fld('Aircraft no.', txt('tail', '', true)), fld('Pilot', txt('pilot', 'e.g. S-VIT / P-THORN', true), null, true),
+            fld('FROM (blank = first point)', txt('fromT', '', true)), fld('TO (blank = last point)', txt('toT', '', true)),
+            fld('Alternate · outbound', txt('alt', 'e.g. VTSE, VTPH', true), 'ICAO codes of airfields in the list add their radio frequencies'), fld('Alternate · return', txt('altR', 'e.g. VTPI, VTBD', true)),
+            fld('Return take-off time', txt('rEtd', 'HH:MM', false), 'blank = no ETA on the return card'), fld('Return fuel on board', txt('rFob', '', false), 'blank = what is left at the end of the outbound leg'))),
+        h('details', { class: 'fp-sec' }, h('summary', null, 'Nav aid and radio per check point (optional)'),
+          h('div', { class: 'fl-ovn' }, 'Filled in for airfields on the route (first row = ground, last row = tower). Type over any box; clear it to go back to the automatic value.'), ovBox),
+        h('details', { class: 'fp-sec', open: '' }, h('summary', null, 'Printing · A4 landscape'),
+          h('div', { class: 'fp-grid' }, fld('Left card', sel('left', [['out', 'Outbound'], ['ret', 'Return'], ['none', '— none —']])), fld('Right card', sel('right', [['ret', 'Return'], ['out', 'Outbound'], ['none', '— none —']])),
+            h('label', { class: 'fp-f chk wide' }, h('input', Object.assign({ type: 'checkbox', onchange: e => { set('cut', e.target.checked); drawPrev(); } }, S.cut ? { checked: '' } : {})), h('span', null, 'Dashed cut line between the two cards')))));
+      prevBox = h('div', { class: 'fl-prev-box' });
+      const bar = h('div', { class: 'fp-bar' },
+        h('button', { class: 'btn pri sm', type: 'button', onclick: printNow }, '🖨 Print / save as PDF'),
+        h('button', { class: 'btn sm', type: 'button', onclick: () => { drawPrev(); drawOv(); if (typeof toast === 'function') toast('Flight log recalculated'); } }, '↻ Recalculate'),
+        h('button', { class: 'btn sm ghost', type: 'button', onclick: ev => {
+          const b = ev.currentTarget;
+          if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Sure? tap again'; setTimeout(() => { b.dataset.sure = ''; b.textContent = '↺ Clear'; }, 3000); return; }
+          S = DEF(); save(); build(box);
+        } }, '↺ Clear'));
+      const note = h('p', { class: 'fp-note' }, 'Each card is 130 mm wide (one leg). Print on A4 landscape at 100 % (no “fit to page”), turn on background graphics, and cut along the dashed line. ETE / ETA / fuel come from the Navigation planner (return = same route reversed, same wind); MC = true course − variation. A planning aid: check the figures against the T.O. and the flight plan. Fill in ATA, actual fuel and position reports in the air.');
+      box.replaceChildren(h('div', { class: 'fp-wrap' }, side, h('div', { class: 'fp-right' }, bar, stBox, prevBox, note)));
+      drawMan(); drawPrev(); drawOv();
+    }
+    window.addEventListener('resize', () => fitPrev());
+    return { build, compute: () => { load(); compute(); return M; }, state: () => S };
+  })();
   const NavHub = {
     on: () => document.documentElement.dataset.navhub === '1',
     show(view) {
       document.documentElement.dataset.navhub = '1';
       const el = $('#navhub'); if (!el) return;
       const it = NAVHUB_ITEMS.find(x => x.id === view);
-      const wrap = h('div', { class: 'hm-wrap' + (view === 'fp' ? ' fp-view' : '') });
-      if (view === 'fp') {
+      const wrap = h('div', { class: 'hm-wrap' + (view === 'fp' ? ' fp-view' : view === 'log' ? ' fp-view fl-view' : '') });
+      if (view === 'log') {
+        const box = h('div');
+        wrap.append(h('section', { class: 'hm-pnl glass hm-plan' },
+          h('div', { class: 'nh-bar' }, h('button', { class: 'btn sm ghost', type: 'button', onclick: () => NavHub.show('menu') }, '◀ Navigation menu'), h('div', { class: 'hm-sec', style: 'margin:0;flex:1' }, h('i'), h('h2', null, 'Navigation · Flight LOG'), h('em'))), box));
+        FLOG.build(box);
+      } else if (view === 'fp') {
         const box = h('div'); 
         wrap.append(h('section', { class: 'hm-pnl glass hm-plan' },
           h('div', { class: 'nh-bar' }, h('button', { class: 'btn sm ghost', type: 'button', onclick: () => NavHub.show('menu') }, '◀ Navigation menu'), h('div', { class: 'hm-sec', style: 'margin:0;flex:1' }, h('i'), h('h2', null, 'Navigation · Flight Plan (ทอ.คปอ.001)'), h('em'))), box));
