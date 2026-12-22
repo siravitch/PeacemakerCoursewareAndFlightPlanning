@@ -38434,7 +38434,7 @@ const App = (function () {
          engine (C.navProfile: climb / cruise / descent, wind, fuel); radio frequencies and navaids of the airfields from APT_DIR. A4 landscape sheet = two cards side by side (cut line between). ---- */
   const FLOG = (function () {
     const KEY = 'au23a.flog.v1';
-    const DEF = () => ({ src: 'nav', ac: 'AU-23A', tail: '', pilot: '', alt: '', altR: '', fromT: '', toT: '', rEtd: '', rFob: '', left: 'out', right: 'ret', cut: true, manFrom: '', man: [{ n: '', mc: '', d: '' }, { n: '', mc: '', d: '' }, { n: '', mc: '', d: '' }], ov: {} });
+    const DEF = () => ({ src: 'nav', ac: 'AU-23A', tail: '', pilot: '', alt: '', altR: '', fromT: '', toT: '', rEtd: '', rFob: '', left: 'out', right: 'ret', cut: true, pts: { TOC: false, TOD: false, ETP: false, PNR: false }, manFrom: '', man: [{ n: '', mc: '', d: '' }, { n: '', mc: '', d: '' }, { n: '', mc: '', d: '' }], ov: {} });
     let S = DEF(), saveT = 0, prevBox = null, stBox = null, ovBox = null, manBox = null, M = { out: null, ret: null, err: '', info: '' };
     function load() {
       S = DEF(); let j = null; try { j = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { /* ignore */ }
@@ -38532,6 +38532,27 @@ const App = (function () {
         let cum = 0, fr = fob; L.forEach((l, i) => { cum += l.eteMin; fr -= l.fuel; push(l.to, '', l.tc, l.mh, l.distNm, l.eteMin, cum, l.eta, l.fuel, fr, apAt(l.to, byName[l.to]), i === L.length - 1 ? 'last' : 'wp'); });
       }
       rows[rows.length - 1].kind = 'last';
+      /* Calculated points (TOC / TOD / ETP / PNR) are not ground check points: unless switched on they are folded into the next row
+         (same track, so distance, time and fuel simply add up). The book: check points are distinctive ground features about 5 min apart. */
+      {
+        const want = r => !(r.kind === 'cp' && /^(TOC|TOD|ETP|PNR)$/.test(r.name) && !(S.pts && S.pts[r.name]));
+        const keep = []; let pend = null;
+        rows.forEach((r, i) => {
+          if (i > 0 && i < rows.length - 1 && !want(r)) {
+            pend = pend || { d: 0, ete: 0, fl: 0, bd: -1, mh: null };
+            pend.d += r.d; pend.ete += r.ete; pend.fl += Number.isFinite(r.fLeg) ? r.fLeg : 0;
+            if (r.d > pend.bd) { pend.bd = r.d; pend.mh = r.mh; }
+            return;
+          }
+          if (pend && i > 0) {
+            if (pend.bd > r.d) r.mh = pend.mh;
+            r.d += pend.d; r.ete += pend.ete; if (Number.isFinite(r.fLeg)) r.fLeg += pend.fl;
+            pend = null;
+          }
+          keep.push(r);
+        });
+        rows.length = 0; keep.forEach(r => rows.push(r));
+      }
       /* radio and navaid defaults for airfields on the route; the first row is the departure (ground), the last the arrival (tower) */
       rows.forEach(r => {
         r.auto = { nav: '', u: '', f: '' };
@@ -38549,6 +38570,11 @@ const App = (function () {
         r.sFL = Number.isFinite(r.fLeg) ? fv(r.fLeg, 1) : ''; r.sFR = Number.isFinite(r.fRem) ? fv(r.fRem, 0) : '';
         r.lo = Number.isFinite(r.fRem) && r.fRem < floor;
       });
+      if (dir === 'out' && rows.length > 2) {
+        const n = rows.length - 1, avg = T.eteMin / n;
+        if (rows.length > 14) o.msgs.push(rows.length + ' rows — more than a card holds comfortably (about 14). Remove calculated points below or thin out the route in the Navigation planner.');
+        else if (avg < 3 && n > 3) o.msgs.push('Check points are only ' + avg.toFixed(1) + ' min apart on average. Textbook: pick distinctive points about 5 min apart (low level) — too many points crowd the log.');
+      }
       const lastR = rows[rows.length - 1];
       if (lastR.lo) o.msgs.push('Fuel left at the end (' + fv(lastR.fRem, 0) + ' ' + FUEL_LBL[ni.u] + ') is below the ' + (w.bingo > T.reserveFuel ? 'BINGO fuel' : 'reserve') + ' (' + fv(floor, 0) + ' ' + FUEL_LBL[ni.u] + ') — shown in red.');
       o.rows = rows; o.total = T.distNm; o.fuelEnd = rows[rows.length - 1].fRem; o.eteTot = T.eteMin; o.fuelTrip = T.tripFuel;
@@ -38663,6 +38689,10 @@ const App = (function () {
         h('details', { class: 'fp-sec', open: '' }, h('summary', null, 'Route'),
           h('div', { class: 'fp-grid' }, fld('Check points from', sel('src', [['nav', 'Navigation planner route'], ['man', 'Typed here']], () => drawMan()), 'Speeds, wind, variation, fuel and climb / descent always come from the Navigation planner', true),
             h('div', { class: 'fp-f wide' }, h('button', { class: 'btn sm', type: 'button', onclick: () => A.activate('nav') }, 'Open the Navigation planner ▶')), h('div', { class: 'fp-f wide' }, manBox))),
+        h('details', { class: 'fp-sec', open: '' }, h('summary', null, 'Check points on the log'),
+          h('div', { class: 'fl-ovn' }, 'The log lists the route points of the Navigation planner (departure, turning points, destination). Calculated points are not ground check points, so they are off by default; when off, their distance, time and fuel are added to the next row.'),
+          h('div', { class: 'fp-grid' }, [['TOC', 'TOC · top of climb (level off)'], ['TOD', 'TOD · top of descent'], ['ETP', 'ETP · equal time point'], ['PNR', 'PNR · point of no return']].map(q =>
+            h('label', { class: 'fp-f chk wide' }, h('input', Object.assign({ type: 'checkbox', onchange: e => { S.pts = S.pts || {}; S.pts[q[0]] = e.target.checked; save(); drawPrev(); drawOv(); } }, S.pts && S.pts[q[0]] ? { checked: '' } : {})), h('span', null, q[1]))))),
         h('details', { class: 'fp-sec', open: '' }, h('summary', null, 'Flight'),
           h('div', { class: 'fp-grid' }, fld('Aircraft type', txt('ac', 'AU-23A', true)), fld('Aircraft no.', txt('tail', '', true)), fld('Pilot', txt('pilot', 'e.g. S-VIT / P-THORN', true), null, true),
             fld('FROM (blank = first point)', txt('fromT', '', true)), fld('TO (blank = last point)', txt('toT', '', true)),
