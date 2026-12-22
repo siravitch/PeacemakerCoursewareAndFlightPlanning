@@ -900,6 +900,8 @@ table.wpt{width:100%;border-collapse:collapse;font-size:12px}
 table.dt{border-collapse:collapse;width:100%;font:11.5px var(--mono);white-space:nowrap}
 .dt th{position:sticky;top:0;background:#0d1a26;color:var(--mute);font-weight:500;text-align:right;padding:6px 9px;border-bottom:1px solid var(--line2);font-size:10.5px;letter-spacing:.04em}
 .dt th:first-child,.dt td:first-child{text-align:left}
+.dt th.ck,.dt td.ck{width:30px;text-align:center;padding-left:10px;padding-right:2px}.dt .ck+th,.dt .ck+td{text-align:left}.dt .ck input{accent-color:var(--acc,#ffbf3a);cursor:pointer}
+.tw-act{display:flex;align-items:center;gap:10px;margin:2px 0 8px}.tw-hint{font:11px var(--mono);color:var(--mute)}
 .dt td{padding:5px 9px;text-align:right;border-bottom:1px solid #15222f}
 .dt tbody tr:nth-child(even){background:#0b141d}
 .dt tbody tr.sel{background:#ffb0201c;box-shadow:inset 3px 0 0 var(--amber)}
@@ -22730,17 +22732,25 @@ function kpiEl(k) {
   return h('div', { class: 'kpi ' + (k.cls || '') }, h('span', { class: 'k', title: k.k }, k.k), h('span', { class: 'v' }, k.v, k.u ? h('small', null, k.u) : null));
 }
 function tableEl(t) {
-  const th = h('tr', null, t.cols.map(c => h('th', null, c.h)));
+  const sel = t.exp ? t.rows.map(() => true) : null, boxes = []; let all = null, btn = null;
+  const upd = () => { const n = sel.filter(Boolean).length; btn.textContent = t.exp.label + ' (' + n + ')'; btn.disabled = !n; all.checked = n === sel.length; all.indeterminate = n > 0 && n < sel.length; };
+  if (t.exp) {
+    all = h('input', { type: 'checkbox', checked: '', 'aria-label': 'Select all', title: 'Select all / none', onchange: e => { sel.fill(e.target.checked); boxes.forEach(b => { b.checked = e.target.checked; }); upd(); } });
+    btn = h('button', { class: 'btn sm', type: 'button', onclick: () => t.exp.fn(sel.map((v, i) => v ? i : -1).filter(i => i >= 0)) }, '');
+  }
+  const th = h('tr', null, (t.exp ? [h('th', { class: 'ck' }, all)] : []).concat(t.cols.map(c => h('th', null, c.h))));
   const tb = h('tbody');
   t.rows.forEach((r, i) => {
     const tr = h('tr', { class: (t.click ? 'clk ' : '') + (t.sel === i ? 'sel' : ''), onclick: t.click ? () => t.click(i) : null, tabindex: t.click ? 0 : null,
       onkeydown: t.click ? ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); t.click(i); } } : null });
+    if (t.exp) { const b = h('input', { type: 'checkbox', checked: '', 'aria-label': 'Select ' + (r[t.cols[0].k] || (i + 1)), onchange: e => { sel[i] = e.target.checked; upd(); } }); boxes.push(b); tr.append(h('td', { class: 'ck' }, b)); }
     t.cols.forEach(c => tr.append(h('td', { class: (c.cls || '') + ((r._c && r._c[c.k]) ? ' ' + r._c[c.k] : '') }, r[c.k] == null ? '' : r[c.k])));
     tb.append(tr);
   });
   const tbl = h('table', { class: 'dt' }, h('thead', null, th), tb);
-  if (t.foot) tbl.append(h('tfoot', null, h('tr', null, t.cols.map(c => h('td', null, t.foot[c.k] == null ? '' : t.foot[c.k])))));
-  return h('div', { class: 'tw' }, t.title ? h('h4', null, t.title) : null, tbl);
+  if (t.foot) tbl.append(h('tfoot', null, h('tr', null, (t.exp ? [h('td')] : []).concat(t.cols.map(c => h('td', null, t.foot[c.k] == null ? '' : t.foot[c.k]))))));
+  if (t.exp) upd();
+  return h('div', { class: 'tw' }, t.title ? h('h4', null, t.title) : null, t.exp ? h('div', { class: 'tw-act' }, btn, h('span', { class: 'tw-hint' }, t.exp.hint || '')) : null, tbl);
 }
 function present(M, res) {
   const box = $('#results'); box.innerHTML = '';
@@ -23955,7 +23965,14 @@ MODS.photo = (function () {
     const wps = [];
     if (entry) wps.push({ nm: 'IP', ll: entry.ll });
     lines.forEach(l => { if (lineMode || lines.length <= 30) { wps.push({ nm: l.name + '-ON', ll: l.on }, { nm: l.name + '1', ll: l.start }, { nm: l.name + '2', ll: l.end }); } });
-    tables.push({ title: 'GPS waypoints (' + wps.length + ')', cols: [{ h: 'NAME', k: 'nm' }, { h: 'MGRS', k: 'm' }, { h: 'LAT', k: 'la' }, { h: 'LON', k: 'lo' }], rows: wps.map(w => ({ nm: w.nm, m: fmtM(w.ll), la: w.ll[0].toFixed(5), lo: w.ll[1].toFixed(5) })) });
+    const wpNote = nm => (/-ON$/.test(nm) ? 'camera ON 1 km before the line' : (nm === 'IP' ? 'initial point' : (/1$/.test(nm) ? 'line start' : 'line end')));
+    const wpKml = idx => {                                          // the ticked waypoints → KML (Google Earth, GPS units / apps that read KML)
+      const x = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+      const pm = idx.map(i => wps[i]).map(w => '    <Placemark><name>' + x(w.nm) + '</name><description>' + x(wpNote(w.nm) + ' · MGRS ' + fmtM(w.ll)) + '</description><styleUrl>#wp</styleUrl><Point><coordinates>' + w.ll[1].toFixed(6) + ',' + w.ll[0].toFixed(6) + ',0</coordinates></Point></Placemark>').join('\n');
+      const kml = '<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2">\n  <Document>\n    <name>Photo mission — GPS waypoints</name>\n    <Style id="wp"><IconStyle><scale>1.1</scale><Icon><href>http://maps.google.com/mapfiles/kml/paddle/ylw-circle.png</href></Icon></IconStyle></Style>\n' + pm + '\n  </Document>\n</kml>\n';
+      download('photo-waypoints-' + stamp() + '.kml', kml, 'application/vnd.google-earth.kml+xml'); if (typeof toast === 'function') toast('KML exported · ' + idx.length + ' waypoint' + (idx.length === 1 ? '' : 's'));
+    };
+    tables.push({ title: 'GPS waypoints (' + wps.length + ')', cols: [{ h: 'NAME', k: 'nm' }, { h: 'MGRS', k: 'm' }, { h: 'LAT', k: 'la' }, { h: 'LON', k: 'lo' }], rows: wps.map(w => ({ nm: w.nm, m: fmtM(w.ll), la: w.ll[0].toFixed(5), lo: w.ll[1].toFixed(5) })), exp: { label: 'Export KML', fn: wpKml, hint: 'Tick the waypoints to export' } });
     const csv = () => 'Name,MGRS,Lat,Lon,Note\n' + wps.map(w => [w.nm, fmtM(w.ll), w.ll[0].toFixed(6), w.ll[1].toFixed(6), /-ON$/.test(w.nm) ? 'camera ON 1 km before the line' : (w.nm === 'IP' ? 'initial point' : (/1$/.test(w.nm) ? 'line start' : 'line end'))].join(',')).join('\n');
     /* ---- animation: the whole route as samples ---- */
     const Rt = { t: [], x: [], y: [], h: [], k: [], gs: [], xt: [], dis: [], tag: [], sub: [], cam: [], eta: [], wpt: [], xw: [] };
