@@ -38718,7 +38718,7 @@ const App = (function () {
     }
     const splitNav = s => { const t = String(s || '').trim(); if (t.indexOf('|') > 0) { const q = t.split('|').map(x => x.trim()); return [q[0], q.slice(1).join(' ')]; } const sp = t.indexOf(' '); return sp < 0 ? [t, ''] : [t.slice(0, sp), t.slice(sp + 1)]; };
     function cardEl(m, side) {
-      const same = S.left === S.right, cop = same && side === 'R', H = m.hdr, lab = (t, w) => h('div', { class: 'fl-l' + (w ? ' w' : '') }, t), val = (t, c) => h('div', { class: 'fl-v' + (c ? ' ' + c : '') }, h('span', null, t || ''));
+      const H = m.hdr, lab = (t, w) => h('div', { class: 'fl-l' + (w ? ' w' : '') }, t), val = (t, c) => h('div', { class: 'fl-v' + (c ? ' ' + c : '') }, h('span', null, t || ''));
       const th = (a, b) => h('div', { class: 'fl-th' }, h('span', null, a), h('em', null, b));
       /* one colour per airfield (as in the paper log): departure peach, destination mint, then the alternates and any other field on the route */
       const alts = (String(H.alt || '').toUpperCase().match(/VT[A-Z]{2}/g) || []).filter((x, i, a) => a.indexOf(x) === i).slice(0, 2);
@@ -38762,7 +38762,7 @@ const App = (function () {
           Array.from({ length: 14 }, () => h('div', { class: 'fl-pc' }))));
       return h('div', { class: 'fl-card' },
         h('div', { class: 'fl-bar' }, h('b', null, (m.rev ? 'RETURN' : 'OUTBOUND')), h('span', null, 'TAS ' + H.tas + ' kt · WIND ' + H.wind + ' · VAR ' + H.vr)),
-        h('div', { class: 'fl-hd' }, lab('AIRCRAFT TYPE AND NO.'), lab(cop ? 'CO-PILOT' : 'PILOT'), lab('FROM'), lab('TO'), val(H.ac), val(cop ? S.copilot : H.pilot), val(H.from, 'b'), val(H.to, 'b'),
+        h('div', { class: 'fl-hd' }, lab('AIRCRAFT TYPE AND NO.'), lab('PILOT'), lab('FROM'), lab('TO'), val(H.ac), val(H.pilot), val(H.from, 'b'), val(H.to, 'b'),
           lab('ALTERNATE', 1), lab('TOTAL DISTANCE (NM)', 1), lab('TAKE OFF TIME', 1), lab('TOTAL AMT. FUEL (' + H.unit + ')', 1), val(H.alt), val(H.total, 'b'), val(H.tot, 'b'), val(H.fuel, 'b')),
         h('div', { class: 'fl-tb' }, th('ROUTE', '(check point)'), th('NAV', 'type · freq'), th('RPT / COMM', 'unit · freq'), th('MAG CRS', 'MAG HDG'), th('LEG', 'REMAIN NM'), thd, th('ETA', 'ATA'), th('TAS', 'GS kt'), th('FUEL EST', 'leg · remain'), th('ACTUAL FUEL', 'remain'), body),
         pr);
@@ -38855,7 +38855,7 @@ const App = (function () {
           h('div', { class: 'fp-grid' }, [['TOC', 'TOC · top of climb (level off)'], ['TOD', 'TOD · top of descent'], ['ETP', 'ETP · equal time point'], ['PNR', 'PNR · point of no return']].map(q =>
             h('label', { class: 'fp-f chk wide' }, h('input', Object.assign({ type: 'checkbox', onchange: e => { S.pts = S.pts || {}; S.pts[q[0]] = e.target.checked; save(); drawPrev(); drawOv(); } }, S.pts && S.pts[q[0]] ? { checked: '' } : {})), h('span', null, q[1]))))),
         h('details', { class: 'fp-sec', open: '' }, h('summary', null, 'Flight'),
-          h('div', { class: 'fp-grid' }, fld('Aircraft type', txt('ac', 'AU-23A', true)), fld('Aircraft no.', txt('tail', '', true)), fld('Pilot (left card)', txt('pilot', 'e.g. S-VIT', true), null, true), fld('Co-pilot (right card)', txt('copilot', 'e.g. P-THORN', true), null, true),
+          h('div', { class: 'fp-grid' }, fld('Aircraft type', txt('ac', 'AU-23A', true)), fld('Aircraft no.', txt('tail', '', true)), fld('Pilot', txt('pilot', 'e.g. S-VIT / P-THORN', true), null, true),
             fld('FROM (blank = first point)', txt('fromT', '', true)), fld('TO (blank = last point)', txt('toT', '', true)),
             fld('Alternate · outbound', txt('alt', 'e.g. VTSE, VTPH', true), 'ICAO codes of airfields in the list add their radio frequencies'), fld('Alternate · return', txt('altR', 'e.g. VTPI, VTBD', true)),
             fld('Return take-off time', txt('rEtd', 'HH:MM', false), 'blank = no ETA on the return card'), fld('Return fuel on board', txt('rFob', '', false), 'blank = what is left at the end of the outbound leg'))),
