@@ -38315,7 +38315,7 @@ const App = (function () {
         { k: 'pic', l: 'Pilot-in-command', max: 40 }, { k: 'filed', l: 'Filed by', max: 60 }]],
       ['Printing', [
         { k: 'textOnly', l: 'Print the text only (for the pre-printed form paper)', t: 'chk' },
-        { k: 'paper', l: 'Paper', t: 'sel', o: [['a4', 'A4 (form centred on the page)'], ['form', 'Form size 181.5 × 297 mm']] },
+        { k: 'paper', l: 'Paper', t: 'sel', o: [['a4', 'A4 (form centred and enlarged to fit)'], ['form', 'Form size 181.5 × 297 mm']] },
         { k: 'offx', l: 'Shift the text right (mm)', t: 'num' }, { k: 'offy', l: 'Shift the text down (mm)', t: 'num' }]]
     ];
     const UPK = { serial: 1, oprs: 1, addr: 1, filing: 1, orig: 1, acid: 1, num: 1, actype: 1, equip: 1, surv: 1, dep: 1, time: 1, speed: 1, level: 1, route: 1, dest: 1, altn: 1, altn2: 1, other: 1, ccol: 1, mark: 1, rem: 1 };
@@ -38332,7 +38332,12 @@ const App = (function () {
       return c;
     }
     function printNow() {
-      const host = h('div', { id: 'fp-print', style: S.paper === 'form' ? '' : 'padding-left:14.25mm' }), n = sheet(); host.append(n); document.body.append(host);
+      const host = h('div', { id: 'fp-print' }), n = sheet(); host.append(n); document.body.append(host);
+      if (S.paper !== 'form') {            // A4: the printed part of the scan (172 × 277 mm, x 30–1048, y 77–1715 of 1072 × 1754) is centred on the page and enlarged as far as the page height allows (≈3 %); the text-only print keeps the true size of the form paper
+        const k = S.textOnly ? 1 : Math.min(200 / (1018 / PW * 181.5), 287 / (1638 / PH * 297)), cx = S.textOnly ? 90.75 : 539 / PW * 181.5, cy = S.textOnly ? 148.5 : 896 / PH * 297;
+        host.style.cssText = 'position:relative;width:210mm;height:297mm;overflow:hidden';
+        n.style.cssText = 'position:absolute;left:0;top:0;transform-origin:0 0;transform:translate(' + (105 - k * cx).toFixed(2) + 'mm,' + (148.5 - k * cy).toFixed(2) + 'mm) scale(' + k.toFixed(4) + ')';
+      }
       const css = document.createElement('style'); css.id = 'fp-page-css'; css.textContent = '@page{size:' + (S.paper === 'form' ? '181.5mm 297mm' : 'A4') + ';margin:0}'; document.head.append(css);
       document.documentElement.dataset.fpPrint = '1'; fit(n);
       const done = () => { host.remove(); css.remove(); delete document.documentElement.dataset.fpPrint; window.removeEventListener('afterprint', done); };
