@@ -3158,6 +3158,15 @@ html[data-home="1"] #navhub{display:none}
 .fl-c.crs .t{color:#c00000;font-weight:700}
 .fl-c.lo .b{color:#c00000;font-weight:700}
 .fl-c.eta{background:#fff6bf}.fl-c.act{background:#e1f3e1}
+.fl-c.dg{position:relative}.fl-c.dg .t{justify-content:flex-start}.fl-c.dg .b{justify-content:flex-end;border-top:0}
+.fl-c .dgl{position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none}.fl-c .dgl svg{display:block;width:100%;height:100%}
+.fl-pts{max-height:340px;overflow:auto;border:1px solid var(--line,#444);border-radius:6px}
+.fl-ptb{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.fl-ptc{font-size:12px;opacity:.8;margin:2px 0 4px}
+.fl-prow{display:grid;grid-template-columns:22px 82px 1fr;gap:6px;align-items:center;padding:3px 6px;border-bottom:1px solid rgba(128,128,128,.25)}
+.fl-prow:last-child{border-bottom:0}.fl-prow input[type=text]{width:100%;min-width:0}
+.fl-tag{font-size:10px;font-weight:700;letter-spacing:.03em;padding:1px 5px;border-radius:4px;text-align:center;background:rgba(128,128,128,.22)}
+.fl-tag.apt{background:#1f7a3a;color:#fff}.fl-tag.nav{background:#2563eb;color:#fff}.fl-tag.rpt{background:#b7791f;color:#fff}
+.fl-prow.off .fl-tag{opacity:.6}
 .fl-fq{flex:none;border-top:.3mm solid #000}
 .fl-fh{background:#e7e7e7;font-size:2.1mm;font-weight:700;text-align:center;line-height:3.4mm;border-bottom:.2mm solid #555}
 .fl-fl{font-family:"Courier New",ui-monospace,Menlo,monospace;font-weight:700;font-size:2.6mm;height:3.9mm;line-height:3.9mm;padding:0 1.2mm;white-space:pre;overflow:hidden;border-bottom:.15mm solid #bbb}
@@ -35508,7 +35517,7 @@ const MC = (function () {
     g += '</g><rect x=".75" y=".75" width="' + (W - 1.5) + '" height="' + (H - 1.5) + '" fill="none" stroke="#111" stroke-width="1.5"/></svg>';
     return { html: g, W, H, rot90, boxes: boxes.map(b => ({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h })), pts, title, tiles: base !== 'none' };
   }
-  MC.mm = { build, points, parseLL, knownAll, distNm, brg, autoTitle, crossedAirfields, crossLines, gciAreas, gciLines, zones: () => ({ CZ: CZ.z, TM: TM.z, CTR: CTR.z }) };
+  MC.mm = { build, points, pointKind, parseLL, knownAll, distNm, brg, autoTitle, crossedAirfields, crossLines, gciAreas, gciLines, zones: () => ({ CZ: CZ.z, TM: TM.z, CTR: CTR.z }) };
 }());
 
 ;
@@ -38434,8 +38443,8 @@ const App = (function () {
          engine (C.navProfile: climb / cruise / descent, wind, fuel); radio frequencies and navaids of the airfields from APT_DIR. A4 landscape sheet = two cards side by side (cut line between). ---- */
   const FLOG = (function () {
     const KEY = 'au23a.flog.v1';
-    const DEF = () => ({ src: 'nav', ac: 'AU-23A', tail: '', pilot: '', alt: '', altR: '', fromT: '', toT: '', rEtd: '', rFob: '', left: 'out', right: 'ret', cut: true, pts: { TOC: false, TOD: false, ETP: false, PNR: false }, manFrom: '', man: [{ n: '', mc: '', d: '' }, { n: '', mc: '', d: '' }, { n: '', mc: '', d: '' }], ov: {} });
-    let S = DEF(), saveT = 0, prevBox = null, stBox = null, ovBox = null, manBox = null, M = { out: null, ret: null, err: '', info: '' };
+    const DEF = () => ({ src: 'nav', ac: 'AU-23A', tail: '', pilot: '', alt: '', altR: '', fromT: '', toT: '', rEtd: '', rFob: '', left: 'out', right: 'ret', cut: true, pts: { TOC: false, TOD: false, ETP: false, PNR: false }, pk: {}, manFrom: '', man: [{ n: '', mc: '', d: '' }, { n: '', mc: '', d: '' }, { n: '', mc: '', d: '' }], ov: {} });
+    let S = DEF(), saveT = 0, prevBox = null, stBox = null, ovBox = null, manBox = null, ptsBox = null, ptsSig = '', M = { out: null, ret: null, err: '', info: '' };
     function load() {
       S = DEF(); let j = null; try { j = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { /* ignore */ }
       if (j && typeof j === 'object') Object.keys(S).forEach(k => { if (k in j && typeof j[k] === typeof S[k]) S[k] = j[k]; });
@@ -38495,6 +38504,43 @@ const App = (function () {
       ['fob', 'bingo', 'ff', 'climbFf', 'descFf'].forEach(x => { w[x] = v[x] * k; });
       return { v, w, u, k };
     }
+    /* ---- which route points belong on the log: airfields, navaids and reporting points (everything else = off, but can be ticked on) ---- */
+    const ptKey = p => String(p.name || '') + '@' + (+p.lat).toFixed(3) + ',' + (+p.lon).toFixed(3);
+    function navList() {                                                  // navaids with known coordinates: built-in seed (PCK NDB ...), the AIP VOR/DMEs, the user's own points
+      const o = [];
+      try { (AERO.SEED_PTS || []).concat((AERO.S && AERO.S.user && AERO.S.user.pts) || []).forEach(q => { if (q.kind && q.kind !== 'apt' && q.kind !== 'fix' && Number.isFinite(+q.lat)) o.push([+q.lat, +q.lon]); }); } catch (e) { /* ignore */ }
+      try { const n = (window.RPTS_AIP && window.RPTS_AIP.nav) || {}; Object.keys(n).forEach(id => o.push([+n[id][1], +n[id][2]])); } catch (e) { /* ignore */ }
+      return o;
+    }
+    let RPL = null;
+    function rptList() {                                                  // VFR reporting points (squadron KML + AIP AD 2.22), instrument-approach fixes left out
+      if (RPL) return RPL; RPL = [];
+      try { const R = window.RPTS || {}; Object.keys(R).forEach(ic => R[ic].forEach(r => RPL.push([+r[1], +r[2]]))); } catch (e) { /* ignore */ }
+      try { const P = (window.RPTS_AIP && window.RPTS_AIP.pts) || {}; Object.keys(P).forEach(ic => P[ic].forEach(r => { if (!r[6] && !/^(VOR|NDB|ILS|RNP|LOC|RNAV)\b[^·]*RWY/i.test(String(r[3] || ''))) RPL.push([+r[1], +r[2]]); })); } catch (e) { /* ignore */ }
+      return RPL;
+    }
+    function classify(p) {                                                // {t: apt | nav | rpt | iap | pt, ic?, via?}
+      const nm = String(p.name || ''), lat = +p.lat, lon = +p.lon; let k = null;
+      try { k = MC.mm.pointKind(nm); } catch (e) { /* ignore */ }
+      if (k && k.k === 'apt') return { t: 'apt', ic: k.c, via: 'name' };
+      if (k && k.k === 'rpt') return { t: 'rpt' };
+      if (k && k.k === 'iap') return { t: 'iap' };
+      if (Number.isFinite(lat) && Number.isFinite(lon)) {
+        const ix = aptIdx(); let best = null, bd = 1.6;
+        Object.keys(ix).forEach(id => { const x = gcNm(lat, lon, ix[id][0], ix[id][1]); if (x < bd) { bd = x; best = id; } });
+        if (best) return { t: 'apt', ic: best, via: 'near' };
+        if (navList().some(q => gcNm(lat, lon, q[0], q[1]) < 1.5)) return { t: 'nav' };
+        if (rptList().some(q => gcNm(lat, lon, q[0], q[1]) < 0.5)) return { t: 'rpt' };
+      }
+      if (/\b(VOR|NDB|DME|TACAN)\b/i.test(nm)) return { t: 'nav' };
+      return { t: 'pt' };
+    }
+    const defInc = c => c.t === 'apt' || c.t === 'nav' || c.t === 'rpt';
+    const isInc = (key, c) => { const x = S.pk && S.pk[key]; return x && typeof x.inc === 'boolean' ? x.inc : defInc(c); };
+    const TAGS = { apt: 'AIRFIELD', nav: 'NAVAID', rpt: 'REPORTING', iap: 'APPROACH', pt: 'OTHER' };
+    const nameFor = (p, c) => { const x = S.pk && S.pk[ptKey(p)]; if (x && x.n) return x.n; if (c.t === 'apt' && c.via === 'name') return c.ic; if (c.t === 'apt') return short(p.name); const b = String(p.name || '').replace(/\s*\((VT[A-Z]{2})\)\s*$/, '').trim(); return b || short(p.name); };
+    const angSpread = a => { let m = 0; for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) m = Math.max(m, Math.abs(((a[i] - a[j] + 540) % 360) - 180)); return m; };
+
     function routePts(ni) {
       if (S.src === 'nav') return MODS.nav.editor.pts.map(p => ({ name: p.name, lat: p.lat, lon: p.lon, alt: p.alt }));
       const pts = [{ name: S.manFrom || 'DEP', lat: 10, lon: 100 }]; let cur = [10, 100];
@@ -38518,34 +38564,40 @@ const App = (function () {
       const fv = (kg, d) => (Number.isFinite(kg) ? fmt(kg / k, ni.u === 'gal' ? 1 : d) : '');
       const etaOf = s => (etd == null ? '' : hhmm(s));
       const apAt = (nm, p) => aptOf(nm, p && p.lat, p && p.lon);
-      const first = apAt(wps[0].name, wps[0]), last = apAt(wps[wps.length - 1].name, wps[wps.length - 1]);
-      const rows = [{ name: short(wps[0].name), note: '', rem: T.distNm, eta: etd == null ? '' : hhmm(fmtClockMin(etd)), fRem: fob, ap: first, kind: 'first' }];
+      const sel = S.src === 'nav', cls = wps.map(p => classify(p)), keys = wps.map(ptKey), nW = wps.length - 1;
+      const first = apAt(wps[0].name, wps[0]), last = apAt(wps[nW].name, wps[nW]);
+      const nameOf = i => (sel ? nameFor(wps[i], cls[i]) : short(wps[i].name));
+      const apFor = i => (sel && cls[i].t === 'apt' ? cls[i].ic : (!sel || i === 0 || i === nW ? apAt(wps[i].name, wps[i]) : null));
+      const rows = [{ name: nameOf(0), note: '', rem: T.distNm, eta: etd == null ? '' : hhmm(fmtClockMin(etd)), fRem: fob, ap: apFor(0), kind: 'first', wi: 0, key: keys[0], cl: cls[0] }];
       let cd = 0;
-      const push = (nm, note, tc, mh, dNm, ete, cum, eta, fl, fr, ap, kind) => { cd += dNm; rows.push({ name: short(nm), note, mc: p3(tc - w.varE), mh: p3(mh), d: dNm, rem: Math.max(0, T.distNm - cd), ete, cum, eta: etaOf(eta), fLeg: fl, fRem: fr, ap, kind }); };
+      const push = (nm, note, tc, mh, dNm, ete, cum, eta, fl, fr, ap, kind, wi) => { cd += dNm; rows.push({ name: wi != null ? nameOf(wi) : short(nm), note, mc: p3(tc - w.varE), mh: p3(mh), tcN: tc - w.varE, d: dNm, rem: Math.max(0, T.distNm - cd), ete, cum, eta: etaOf(eta), fLeg: fl, fRem: fr, ap, kind, wi, key: wi != null ? keys[wi] : 'cp:' + nm, cl: wi != null ? cls[wi] : null }); };
       if (plan.segs) {
         plan.segs.forEach((sg, i) => {
-          const cp = (plan.cps || []).find(c => c.id === sg.to), p = byName[sg.to], isEnd = i === plan.segs.length - 1;
+          const cp = (plan.cps || []).find(c => c.id === sg.to), nx = plan.segs[i + 1], wi = (!nx || nx.li !== sg.li) ? sg.li + 1 : null, p = wi != null ? wps[wi] : null, isEnd = i === plan.segs.length - 1;
           const alt = cp ? Math.round(cp.alt).toLocaleString('en-US') + ' ft' : (p && p.alt != null && p.alt !== '' && !isEnd ? Math.round(p.alt).toLocaleString('en-US') + ' ft' : '');
-          push(sg.to, alt, sg.tc, sg.mh, sg.distNm, sg.eteMin, sg.cumMin, sg.eta, sg.fuel, sg.fuelRem, p ? apAt(sg.to, p) : null, cp ? 'cp' : isEnd ? 'last' : 'wp');
+          push(sg.to, alt, sg.tc, sg.mh, sg.distNm, sg.eteMin, sg.cumMin, sg.eta, sg.fuel, sg.fuelRem, wi != null ? apFor(wi) : null, cp ? 'cp' : isEnd ? 'last' : 'wp', wi);
         });
       } else {
-        let cum = 0, fr = fob; L.forEach((l, i) => { cum += l.eteMin; fr -= l.fuel; push(l.to, '', l.tc, l.mh, l.distNm, l.eteMin, cum, l.eta, l.fuel, fr, apAt(l.to, byName[l.to]), i === L.length - 1 ? 'last' : 'wp'); });
+        let cum = 0, fr = fob; L.forEach((l, i) => { cum += l.eteMin; fr -= l.fuel; push(l.to, '', l.tc, l.mh, l.distNm, l.eteMin, cum, l.eta, l.fuel, fr, apFor(i + 1), i === L.length - 1 ? 'last' : 'wp', i + 1); });
       }
       rows[rows.length - 1].kind = 'last';
-      /* Calculated points (TOC / TOD / ETP / PNR) are not ground check points: unless switched on they are folded into the next row
-         (same track, so distance, time and fuel simply add up). The book: check points are distinctive ground features about 5 min apart. */
+      /* The log lists airfields, navaids and reporting points only (the pilot can tick others on in the list). Anything left out is folded into the next row:
+         distance, time and fuel add up (totals unchanged); MC / MH = the longest folded leg, marked * when the route turns inside the row.
+         Calculated points (TOC / TOD / ETP / PNR) are rows only when switched on. Book: distinctive check points about 5 min apart. */
       {
-        const want = r => !(r.kind === 'cp' && /^(TOC|TOD|ETP|PNR)$/.test(r.name) && !(S.pts && S.pts[r.name]));
-        const keep = []; let pend = null;
+        const inc = r => (r.wi == null ? !!(S.pts && S.pts[r.name]) : !sel || isInc(r.key, r.cl));
+        const keep = []; let pend = null; o.hidden = 0;
         rows.forEach((r, i) => {
-          if (i > 0 && i < rows.length - 1 && !want(r)) {
-            pend = pend || { d: 0, ete: 0, fl: 0, bd: -1, mh: null };
-            pend.d += r.d; pend.ete += r.ete; pend.fl += Number.isFinite(r.fLeg) ? r.fLeg : 0;
-            if (r.d > pend.bd) { pend.bd = r.d; pend.mh = r.mh; }
+          if (i > 0 && i < rows.length - 1 && !inc(r)) {
+            if (r.wi != null) o.hidden++;
+            pend = pend || { d: 0, ete: 0, fl: 0, bd: -1, mc: '', mh: '', tcs: [] };
+            pend.d += r.d; pend.ete += r.ete; pend.fl += Number.isFinite(r.fLeg) ? r.fLeg : 0; pend.tcs.push(r.tcN);
+            if (r.d > pend.bd) { pend.bd = r.d; pend.mc = r.mc; pend.mh = r.mh; }
             return;
           }
           if (pend && i > 0) {
-            if (pend.bd > r.d) r.mh = pend.mh;
+            pend.tcs.push(r.tcN); if (pend.bd > r.d) { r.mc = pend.mc; r.mh = pend.mh; }
+            r.multi = angSpread(pend.tcs) > 3;
             r.d += pend.d; r.ete += pend.ete; if (Number.isFinite(r.fLeg)) r.fLeg += pend.fl;
             pend = null;
           }
@@ -38563,7 +38615,7 @@ const App = (function () {
       });
       const floor = Math.max(T.reserveFuel, w.bingo || 0);
       rows.forEach((r, i) => {
-        const x = S.ov[dir + '|' + i + '|' + r.name] || {};
+        const x = S.ov[dir + '|' + r.key] || {};
         r.nav = x.n != null && x.n !== '' ? x.n : r.auto.nav;
         const c = x.c != null && x.c !== '' ? String(x.c).trim() : '', sp = c.indexOf(' ');
         r.cu = c ? (sp < 0 ? c : c.slice(0, sp)) : r.auto.u; r.cf = c ? (sp < 0 ? '' : c.slice(sp + 1)) : r.auto.f;
@@ -38593,25 +38645,26 @@ const App = (function () {
       if (wps.length < 2) { M.err = S.src === 'nav' ? 'Add at least two waypoints in the Navigation planner (or switch to typed checkpoints).' : 'Type at least one checkpoint with a magnetic course and a distance.'; return; }
       const out = leg('out', ni, wps, NaN); if (out.err) { M.err = 'Outbound: ' + out.err; return; }
       const ret = leg('ret', ni, wps, out.fuelEnd); M.out = out; M.ret = ret.err ? null : ret; if (ret.err) M.err = 'Return: ' + ret.err;
-      M.info = (S.src === 'nav' ? 'Route from the Navigation planner' : 'Typed checkpoints') + ' · ' + (wps.length - 1) + ' legs · ' + fmt(out.total, 0) + ' NM · cruise ' + (out.hdr.alt1 > 0 ? Math.round(out.hdr.alt1).toLocaleString('en-US') + ' ft' : 'no profile') + ' · TAS ' + out.hdr.tas + ' kt · wind ' + out.hdr.wind + ' · variation ' + out.hdr.vr + ' · fuel in ' + out.hdr.unit;
+      M.info = (S.src === 'nav' ? 'Route from the Navigation planner' : 'Typed checkpoints') + ' · ' + (wps.length - 1) + ' legs · ' + fmt(out.total, 0) + ' NM · cruise ' + (out.hdr.alt1 > 0 ? Math.round(out.hdr.alt1).toLocaleString('en-US') + ' ft' : 'no profile') + ' · TAS ' + out.hdr.tas + ' kt · wind ' + out.hdr.wind + ' · variation ' + out.hdr.vr + ' · fuel in ' + out.hdr.unit + (out.hidden ? ' · ' + out.hidden + ' route points not on the log (see the list)' : '');
     }
 
     /* ---- the card ---- */
     const cell = (t, b, cls) => h('div', { class: 'fl-c' + (cls ? ' ' + cls : '') }, h('span', { class: 't' }, t == null ? '' : String(t)), h('span', { class: 'b' }, b == null ? '' : String(b)));
+    const dcell = (t, b) => { const c = cell(t, b, 'dg'); c.append(h('i', { class: 'dgl', html: '<svg viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="0" y1="100" x2="100" y2="0" stroke="#000" stroke-width="1" vector-effect="non-scaling-stroke"/></svg>' })); return c; };
     function cardEl(m) {
       const H = m.hdr, n = Math.max(12, m.rows.length), lab = t => h('div', { class: 'fl-l' }, t), val = (t, c) => h('div', { class: 'fl-v' + (c ? ' ' + c : '') }, h('span', null, t || ''));
       const th = (a, b) => h('div', { class: 'fl-th' }, h('span', null, a), h('em', null, b));
       const body = h('div', { class: 'fl-rows', style: 'grid-template-rows:repeat(' + n + ',1fr)' });
       for (let i = 0; i < n; i++) {
         const r = m.rows[i];
-        if (!r) { body.append(cell('', ''), cell('', ''), cell('', ''), cell('', ''), cell('', ''), cell('', ''), cell('', '', 'eta'), cell('', ''), cell('', '', 'act')); continue; }
+        if (!r) { body.append(cell('', ''), cell('', ''), cell('', ''), cell('', ''), cell('', ''), dcell('', ''), cell('', '', 'eta'), cell('', ''), cell('', '', 'act')); continue; }
         const first = r.kind === 'first';
         body.append(
           h('div', { class: 'fl-c nm' + (r.name.length > 12 ? ' sm' : '') }, h('span', { class: 't' }, r.name), h('span', { class: 'b' }, r.note || '')),
           cell(r.nav, ''), cell(r.cu, r.cf),
-          cell(first ? '' : r.mc, first ? '' : r.mh, 'crs'),
+          cell(first ? '' : r.mc + (r.multi ? '*' : ''), first ? '' : r.mh, 'crs'),
           cell(first ? '' : fmt(r.d, 1), fmt(r.rem, 0)),
-          cell(first ? '' : Math.round(r.ete), first ? '' : Math.round(r.cum)),
+          dcell(first ? '' : Math.round(r.ete), first ? '' : Math.round(r.cum)),
           cell(r.eta, '', 'eta'),
           cell(r.sFL, r.sFR, r.lo ? 'lo' : ''),
           cell('', '', 'act'));
@@ -38644,7 +38697,29 @@ const App = (function () {
       if (stBox) { stBox.replaceChildren(h('div', { class: 'fl-ok' + (M.err ? ' bad' : '') }, M.err || M.info), ...[M.out, M.ret].filter(Boolean).reduce((a, m) => a.concat(m.msgs.map(x => h('div', { class: 'fl-warn' }, (m.rev ? 'Return: ' : 'Outbound: ') + x))), [])); }
       if (!prevBox) return;
       if (!M.out) { prevBox.replaceChildren(h('div', { class: 'fl-empty' }, M.err || 'No route.')); return; }
-      prevBox.replaceChildren(h('div', { class: 'fl-fit' }, sheetEl())); fitPrev();
+      prevBox.replaceChildren(h('div', { class: 'fl-fit' }, sheetEl())); fitPrev(); drawPts();
+    }
+    function drawPts(force) {
+      if (!ptsBox) return;
+      if (S.src !== 'nav') { ptsSig = ''; ptsBox.replaceChildren(h('div', { class: 'fl-hint' }, 'Typed check points are all listed on the log.')); return; }
+      let pts = []; try { pts = MODS.nav.editor.pts.filter(p => Number.isFinite(+p.lat) && Number.isFinite(+p.lon)); } catch (e) { /* ignore */ }
+      const sig = pts.map(ptKey).join('|'); if (!force && sig === ptsSig) return; ptsSig = sig;
+      if (pts.length < 2) { ptsBox.replaceChildren(h('div', { class: 'fl-hint' }, 'Add at least two waypoints in the Navigation planner.')); return; }
+      const setAll = fn => { S.pk = S.pk || {}; pts.forEach((p, i) => { const k = ptKey(p), c = classify(p); fn(k, c, i); }); save(); drawPrev(); drawOv(); drawPts(true); };
+      const keepName = (k, v) => { const o = S.pk[k] || (S.pk[k] = {}); if (v === null) delete o.inc; else o.inc = v; if (o.inc === undefined && !o.n) delete S.pk[k]; };
+      const bar = h('div', { class: 'fl-ptb' },
+        h('button', { class: 'btn sm', type: 'button', onclick: () => setAll((k) => keepName(k, null)) }, 'Auto · airfields, navaids, reporting points'),
+        h('button', { class: 'btn sm ghost', type: 'button', onclick: () => setAll((k) => keepName(k, true)) }, 'All points'),
+        h('button', { class: 'btn sm ghost', type: 'button', onclick: () => setAll((k, c, i) => keepName(k, i === 0 || i === pts.length - 1 ? null : false)) }, 'Ends only'));
+      const rows = pts.map((p, i) => {
+        const c = classify(p), k = ptKey(p), forced = i === 0 || i === pts.length - 1, on = forced || isInc(k, c);
+        const row = h('div', { class: 'fl-prow' + (on ? '' : ' off') },
+          h('input', Object.assign({ type: 'checkbox', onchange: e => { S.pk = S.pk || {}; keepName(k, e.target.checked === defInc(c) ? null : e.target.checked); row.classList.toggle('off', !e.target.checked); save(); drawPrev(); drawOv(); } }, on ? { checked: '' } : {}, forced ? { disabled: '' } : {})),
+          h('span', { class: 'fl-tag ' + c.t }, forced && c.t === 'pt' ? (i === 0 ? 'DEPARTURE' : 'DESTINATION') : TAGS[c.t]),
+          h('input', { type: 'text', value: (S.pk[k] && S.pk[k].n) || '', placeholder: nameFor(p, c), autocomplete: 'off', spellcheck: 'false', title: String(p.name || ''), oninput: e => { const v = e.target.value.toUpperCase(); if (v !== e.target.value) e.target.value = v; S.pk = S.pk || {}; const o = S.pk[k] || (S.pk[k] = {}); o.n = v.trim(); if (!o.n) { delete o.n; if (o.inc === undefined) delete S.pk[k]; } save(); drawPrev(); drawOv(); } }));
+        return row;
+      });
+      ptsBox.replaceChildren(bar, h('div', { class: 'fl-ptc' }, 'Tick = on the log · type in the name box to rename (blank = original)'), h('div', { class: 'fl-pts' }, rows));
     }
     function drawMan() {
       if (!manBox) return; manBox.hidden = S.src !== 'man'; if (S.src !== 'man') return;
@@ -38662,7 +38737,7 @@ const App = (function () {
       [M.out, M.ret].filter(Boolean).forEach(m => {
         parts.push(h('div', { class: 'fl-ovh' }, m.rev ? 'Return' : 'Outbound'));
         m.rows.forEach((r, i) => {
-          const key = m.dir + '|' + i + '|' + r.name, x = S.ov[key] || {};
+          const key = m.dir + '|' + r.key, x = S.ov[key] || {};
           const f = (k, ph) => h('input', { type: 'text', value: x[k] || '', placeholder: ph, autocomplete: 'off', spellcheck: 'false', oninput: e => { const o = S.ov[key] || (S.ov[key] = {}); o[k] = e.target.value; if (!o.n && !o.c) delete S.ov[key]; save(); drawPrev(); } });
           parts.push(h('div', { class: 'fl-orow' }, h('b', null, r.name), f('n', r.auto.nav || 'NAV (e.g. VOR 114.5)'), f('c', r.auto.u ? r.auto.u + ' ' + r.auto.f : 'COMM (e.g. APP 127.75)')));
         });
@@ -38684,13 +38759,14 @@ const App = (function () {
       const txt = (k, ph, up, after) => h('input', { type: 'text', value: S[k], placeholder: ph || '', autocomplete: 'off', spellcheck: 'false', oninput: e => { let v = e.target.value; if (up) { const u = v.toUpperCase(); if (u !== v) { const p = e.target.selectionStart; e.target.value = u; try { e.target.setSelectionRange(p, p); } catch (x) { /* ignore */ } v = u; } } set(k, v); drawPrev(); if (after) after(); } });
       const sel = (k, opts, fn) => h('select', { onchange: e => { set(k, e.target.value); if (fn) fn(); drawPrev(); drawOv(); } }, opts.map(o => h('option', Object.assign({ value: o[0] }, S[k] === o[0] ? { selected: '' } : {}), o[1])));
       const fld = (l, c, hint, wide) => h('label', { class: 'fp-f' + (wide ? ' wide' : '') }, h('span', null, l), c, hint ? h('em', null, hint) : null);
-      stBox = h('div', { class: 'fl-st' }); ovBox = h('div', { class: 'fl-ov' }); manBox = h('div', { class: 'fl-man' });
+      ptsBox = h('div', { class: 'fl-ptsw' }); ptsSig = ''; stBox = h('div', { class: 'fl-st' }); ovBox = h('div', { class: 'fl-ov' }); manBox = h('div', { class: 'fl-man' });
       const side = h('div', { class: 'fp-form' },
         h('details', { class: 'fp-sec', open: '' }, h('summary', null, 'Route'),
-          h('div', { class: 'fp-grid' }, fld('Check points from', sel('src', [['nav', 'Navigation planner route'], ['man', 'Typed here']], () => drawMan()), 'Speeds, wind, variation, fuel and climb / descent always come from the Navigation planner', true),
+          h('div', { class: 'fp-grid' }, fld('Check points from', sel('src', [['nav', 'Navigation planner route'], ['man', 'Typed here']], () => { ptsSig = ''; drawMan(); }), 'Speeds, wind, variation, fuel and climb / descent always come from the Navigation planner', true),
             h('div', { class: 'fp-f wide' }, h('button', { class: 'btn sm', type: 'button', onclick: () => A.activate('nav') }, 'Open the Navigation planner ▶')), h('div', { class: 'fp-f wide' }, manBox))),
         h('details', { class: 'fp-sec', open: '' }, h('summary', null, 'Check points on the log'),
-          h('div', { class: 'fl-ovn' }, 'The log lists the route points of the Navigation planner (departure, turning points, destination). Calculated points are not ground check points, so they are off by default; when off, their distance, time and fuel are added to the next row.'),
+          h('div', { class: 'fl-ovn' }, 'From the Navigation route the log keeps only the departure, the destination, airfields, navaids and reporting points. Other points are folded into the next row (distance, time and fuel add up; MC = the longest folded leg, marked * where the route turns). Tick a point to add it, untick to remove it, or rename it.'), ptsBox,
+          h('div', { class: 'fl-ovn' }, 'Calculated points (not ground check points, off by default):'),
           h('div', { class: 'fp-grid' }, [['TOC', 'TOC · top of climb (level off)'], ['TOD', 'TOD · top of descent'], ['ETP', 'ETP · equal time point'], ['PNR', 'PNR · point of no return']].map(q =>
             h('label', { class: 'fp-f chk wide' }, h('input', Object.assign({ type: 'checkbox', onchange: e => { S.pts = S.pts || {}; S.pts[q[0]] = e.target.checked; save(); drawPrev(); drawOv(); } }, S.pts && S.pts[q[0]] ? { checked: '' } : {})), h('span', null, q[1]))))),
         h('details', { class: 'fp-sec', open: '' }, h('summary', null, 'Flight'),
@@ -38706,7 +38782,7 @@ const App = (function () {
       prevBox = h('div', { class: 'fl-prev-box' });
       const bar = h('div', { class: 'fp-bar' },
         h('button', { class: 'btn pri sm', type: 'button', onclick: printNow }, '🖨 Print / save as PDF'),
-        h('button', { class: 'btn sm', type: 'button', onclick: () => { drawPrev(); drawOv(); if (typeof toast === 'function') toast('Flight log recalculated'); } }, '↻ Recalculate'),
+        h('button', { class: 'btn sm', type: 'button', onclick: () => { ptsSig = ''; drawPrev(); drawOv(); if (typeof toast === 'function') toast('Flight log recalculated'); } }, '↻ Recalculate'),
         h('button', { class: 'btn sm ghost', type: 'button', onclick: ev => {
           const b = ev.currentTarget;
           if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Sure? tap again'; setTimeout(() => { b.dataset.sure = ''; b.textContent = '↺ Clear'; }, 3000); return; }
@@ -38714,7 +38790,7 @@ const App = (function () {
         } }, '↺ Clear'));
       const note = h('p', { class: 'fp-note' }, 'Each card is 130 mm wide (one leg). Print on A4 landscape at 100 % (no “fit to page”), turn on background graphics, and cut along the dashed line. ETE / ETA / fuel come from the Navigation planner (return = same route reversed, same wind); MC = true course − variation. A planning aid: check the figures against the T.O. and the flight plan. Fill in ATA, actual fuel and position reports in the air.');
       box.replaceChildren(h('div', { class: 'fp-wrap' }, side, h('div', { class: 'fp-right' }, bar, stBox, prevBox, note)));
-      drawMan(); drawPrev(); drawOv();
+      drawMan(); drawPrev(); drawOv(); drawPts(true);
     }
     window.addEventListener('resize', () => fitPrev());
     return { build, compute: () => { load(); compute(); return M; }, state: () => S };
