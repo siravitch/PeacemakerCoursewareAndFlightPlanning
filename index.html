@@ -23688,7 +23688,7 @@ MODS.photo = (function () {
       { k: 'ipd', l: 'IP — distance before the start of line A', u: 'km', v: 5, min: 0, max: 100, step: 0.1, hint: 'on the line A track, extended backwards · 0 = no IP' }],
       note: 'Type the lines as the mission order gives them. A coordinate is <b>MGRS</b> (<b>47PNN 760910</b>, <b>47P NN 760 910</b>, or just <b>760910</b> with the default square above) or <b>lat, lon</b> in decimal degrees (then separate start and end with <b>→</b>). 4, 6, 8 or 10 digits. The default is the printed example of the Phase Manual p.306 (4 lines 1 km apart). The <b>IP</b> is not typed: the planner puts it on the <b>track of line A extended backwards</b> (the same track), the distance below it before the start of line A (default 5 km, the SOP minimum of 3 NM; the printed example has 5.5 km).' }),
     apSec({ t: 'Camera', open: true, fields: [
-      { k: 'camp', l: 'Camera preset', t: 'sel', v: 'custom', wide: true, opts: [['custom', 'Custom — type the sensor data below'], ['d750', 'NIKON D750 (35.9 × 24 mm, 6016 × 4016 px)'], ['h4d60', 'Hasselblad H4D-60 (53.7 × 40.2 mm, 8956 × 6708 px)'], ['h4d50', 'Hasselblad H4D-50 (49.1 × 36.8 mm, 8176 × 6132 px)'], ['h4d40', 'Hasselblad H4D-40 (43.9 × 32.9 mm, 7304 × 5480 px)'], ['h4d31', 'Hasselblad H4D-31 (44.0 × 33.0 mm, 6496 × 4872 px)']],
+      { k: 'camp', l: 'Camera preset', t: 'sel', v: 'custom', wide: true, opts: [['custom', 'Custom — type the sensor data below'], ['d750', 'NIKON D750 (35.9 × 24 mm, 6016 × 4016 px)'], ['h4d60', 'Hasselblad H4D-60 (53.7 × 40.2 mm, 8956 × 6708 px)'], ['h4d50', 'Hasselblad H4D-50 (49.1 × 36.8 mm, 8176 × 6132 px)'], ['h4d40', 'Hasselblad H4D-40 (43.9 × 32.9 mm, 7304 × 5480 px)'], ['h4d31', 'Hasselblad H3D-31 / H4D-31 (44.0 × 33.0 mm, 6496 × 4872 px)'], ['c5d', 'Canon EOS 5D (35.8 × 23.9 mm, 4368 × 2912 px)']],
         onset: (val, m, init) => { if (init) return; const P = CAM_PRESETS[val]; if (!P) return; ['sx', 'sy', 'px', 'py'].forEach(k => { m.inputs[k].value = P[k]; }); m.inputs.orient.value = 'w'; } },
       { k: 'f', l: 'Focal length', u: 'mm', v: 80, min: 4, max: 1000 },
       { k: 'orient', l: 'Sensor orientation', t: 'sel', v: 'w', opts: [['w', 'Long side across'], ['h', 'Long side along']] },
@@ -23696,7 +23696,7 @@ MODS.photo = (function () {
       { k: 'sy', l: 'Sensor height (short)', u: 'mm', v: 40, min: 1, max: 200 },
       { k: 'px', l: 'Pixels (long)', u: 'px', v: 11608, min: 100, max: 100000, step: 1 },
       { k: 'py', l: 'Pixels (short)', u: 'px', v: 8708, min: 100, max: 100000, step: 1 }],
-      note: 'The manual names the cameras (<b>NIKON D750, H4D</b>) but gives <b>no sensor data, lens or settings</b>. The presets are manufacturer sensor figures, not manual data — the H4D has several versions, so pick the one the unit flies and type the focal length of the lens in use. The default is a placeholder.' }),
+      note: 'The Phase Manual names the cameras (<b>NIKON D750, H4D</b>) but gives <b>no lens or settings</b>. The textbook gives sensor data for two of them: <b>Hasselblad H3D</b> 3.31 × 4.42 cm, 31 megapixel (slide 52) and <b>Canon EOS 5D</b> 35.8 × 23.9 mm, 12.7 megapixel (slide 58). The pixel counts of the presets are manufacturer figures — the H4D has several versions, so pick the one the unit flies and type the focal length of the lens in use. Textbook lens classes (slide 47): wide 6 in (152 mm), normal 12 in (305 mm), telephoto from 24 in (610 mm) — those are focal lengths of the large film cameras, not of the small-format sensors above. The default is a placeholder.' }),
     apSec({ t: 'Mission', open: true, fields: [
       { k: 'mode', l: 'Camera mode', t: 'sel', v: 'v', opts: [['v', 'Vertical (nadir)'], ['o', 'Side oblique']], wide: true },
       { k: 'alt', l: 'Altitude AGL', u: 'ft', v: 5000, min: 100, max: 40000 },
@@ -23707,7 +23707,7 @@ MODS.photo = (function () {
       { k: 'so', l: 'Sidelap', u: '%', v: 30, min: 0, max: 90 },
       { k: 'tilt', l: 'Camera tilt (off-nadir)', u: '°', v: 35, min: 5, max: 70, show: isO },
       { k: 'look', l: 'Camera looks', t: 'sel', v: 'R', opts: [['R', 'Right of track'], ['L', 'Left of track']], show: isO }],
-      note: 'The manual describes AP as a <b>vertical</b> system and gives no altitude, speed or overlap — those values are yours. Side-oblique is an extra of this planner, not a manual mode.' }),
+      note: 'Overlap and sidelap start at <b>60 % / 30 %</b> — the values of the Aerial Reconnaissance textbook (มว.ถร.ฯ ปี 65, slide 23) for area (mosaic) photography. The Phase Manual gives no altitude, speed or overlap, so those are yours. <b>Vertical</b> = camera axis perpendicular to the ground (slide 20); <b>side oblique</b> = the textbook <i>oblique strip</i> (slide 33: constant height and constant camera angle, forward overlap along the track) — planned here as a <b>low oblique</b> only (horizon not in the frame, slide 30). Rule of the textbook for area photography: the aircraft may be at most <b>+5 %</b> above or <b>2 %</b> below the planned height — outside that the photographs must be retaken (slide 23); the limits for your height are shown below.' }),
     apSec({ t: 'Line change & display', fields: [
       { k: 'hdgMode', l: 'Line direction', t: 'sel', v: 'auto', opts: [['auto', 'Auto (longest edge)'], ['man', 'Manual']], show: isArea },
       { k: 'hdg', l: 'Heading', u: '° true', v: 90, min: 0, max: 359.9, show: r => isArea(r) && isMan(r) },
@@ -23752,7 +23752,7 @@ MODS.photo = (function () {
       { k: 'slegs', l: 'Number of legs', v: 12, min: 4, max: 60, step: 1, show: r => r.spat === 'sq', hint: '12 = out to 6 S' }],
       note: 'Search is for a target of unknown position (e.g. survivors) in a given area. The manual draws the four patterns and names the symbols but gives <b>no sweep width, coverage or search height</b> — those are yours. In its rectangular figure <b>W</b> is the detection lane (sweep width), <b>S</b> the spacing of the search tracks and <b>C = W / S</b> the coverage (chance of detection); the track spacing here is S = W / C. The first rectangular leg starts at the <b>commence-search point</b> (the datum marker).' }
   ];
-  const CAM_PRESETS = { d750: { sx: 35.9, sy: 24, px: 6016, py: 4016 }, h4d60: { sx: 53.7, sy: 40.2, px: 8956, py: 6708 }, h4d50: { sx: 49.1, sy: 36.8, px: 8176, py: 6132 }, h4d40: { sx: 43.9, sy: 32.9, px: 7304, py: 5480 }, h4d31: { sx: 44.0, sy: 33.0, px: 6496, py: 4872 } };
+  const CAM_PRESETS = { d750: { sx: 35.9, sy: 24, px: 6016, py: 4016 }, h4d60: { sx: 53.7, sy: 40.2, px: 8956, py: 6708 }, h4d50: { sx: 49.1, sy: 36.8, px: 8176, py: 6132 }, h4d40: { sx: 43.9, sy: 32.9, px: 7304, py: 5480 }, h4d31: { sx: 44.0, sy: 33.0, px: 6496, py: 4872 }, c5d: { sx: 35.8, sy: 23.9, px: 4368, py: 2912 } };
     /* ---- mission-order input: MGRS / lat,lon coordinates, one flight line per row ------------------------------------------------------ */
   const fmtM = ll => { const f = MGRS.format(ll[0], ll[1], 3); return f.grid + ' ' + f.e + f.n; };
   const coordsIn = row => {
@@ -23908,6 +23908,8 @@ MODS.photo = (function () {
       ? 'Vertical: footprint ' + Math.round(W) + ' × ' + Math.round(L) + ' m (across × along), GSD ' + fmt(cam.gsdAcross * 100, 1) + ' × ' + fmt(cam.gsdAlong * 100, 1) + ' cm.'
       : 'Side oblique at ' + v.tilt + '° off-nadir: ground swath ' + Math.round(ob.xNear) + ' → ' + Math.round(ob.xFar) + ' m from nadir; GSD across track ' + fmt(ob.near.gsdAcross * 100, 1) + ' (near) – ' + fmt(ob.far.gsdAcross * 100, 1) + ' cm (far); forward overlap is sized on the near edge.';
     msgs.push(MSG('i', info));
+    if (v.mode === 'o') msgs.push(MSG('i', 'Low oblique (horizon not in the frame): depression angle ' + fmt(90 - v.tilt, 0) + '° at the frame centre (= 90° − tilt), ' + fmt(90 - v.tilt - ob.fovAcross / 2, 0) + '° at the far edge. A high oblique (horizon in the frame, textbook slide 30) is not planned here.'));
+    msgs.push(MSG('i', 'Height tolerance (textbook slide 23, area photography): fly between ' + fmt(v.alt * 0.98, 0) + ' and ' + fmt(v.alt * 1.05, 0) + ' ft AGL (−2 % / +5 % of ' + fmt(v.alt, 0) + ' ft); outside that, the strip must be photographed again.'));
     /* side lap of the lines as typed */
     let sideMin = null;
     if (lineMode) {
