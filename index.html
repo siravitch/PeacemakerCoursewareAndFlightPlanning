@@ -3865,7 +3865,7 @@ const CREW = (function () {
      - ud/{CS}/k/_m is the index  {key: [version, chunks]}; each value is gzip → AES-GCM → base64, cut in ≤ 600 000-char chunks  c-<key>-<i>.  A write is the same commit as a re-write of pins/{CS} (PIN proof, same trick as the roster).
      - Per key: only this device changed → send; only another device changed → take it; both → the later write wins (the loser is kept in au23a.crew.bak.<CS>); courseware progress is merged instead (nothing done is lost). */
   const SYK = c => 'au23a.crew.sync.' + c, KEYK = c => 'au23a.crew.k.' + c, BAKK = c => 'au23a.crew.bak.' + c;
-  const QUIET = /^mission-planner\.(tab|base)$/, MERGE = /^(mission-planner\.cw|au23a\.nav\.plans\.v1)$/, PROG = ['checks', 'known', 'best', 'seen', 'tests', 'exam', 'survey'];
+  const QUIET = /^mission-planner\.(tab|base)$/, MERGE = /^(mission-planner\.cw|au23a\.nav\.plans\.v1|au23a\.mcard\.saved\.v1)$/, PROG = ['checks', 'known', 'best', 'seen', 'tests', 'exam', 'survey'];
   let CH = 600000, MAXCH = 6; const KDF_IT = 150000;
   const SY = { on: false, state: cfg() ? 'idle' : 'off', msg: '', t: 0, n: 0, skipped: [] };
   const u8 = s => new TextEncoder().encode(s);
@@ -3981,7 +3981,7 @@ const CREW = (function () {
           else if (dirty && rch) {
             const rt = r[1] ? await readKey(k, r) : null, localNew = (S.d[k] || 0) > r[0];
             if (MERGE.test(k) && L != null && rt != null) {
-              const mg = (k === 'au23a.nav.plans.v1' ? mergePlans : mergeCw)(L, rt, localNew); if (mg !== L) { lset(k, mg); changed.push(k); }
+              const mg = (k === 'au23a.nav.plans.v1' || k === 'au23a.mcard.saved.v1' ? mergePlans : mergeCw)(L, rt, localNew); if (mg !== L) { lset(k, mg); changed.push(k); }
               if (mg === rt) { S.b[k] = { v: r[0], h: sig(rt) }; delete S.d[k]; } else await give(mg);
             } else if (localNew) await give(L);
             else { backup(k, L); await take(rt); }
@@ -35041,12 +35041,14 @@ const MC = (function () {
       if (kp && kp.ld) a.ldd = f2(kp.ld.D);
     }
     const o = {}; ['tw', 'mac', 'cg', 'vs', 'vr', 'tod', 'ldd'].forEach(k => { const t = w[k] != null && String(w[k]).trim() !== ''; o[k] = { v: t ? String(w[k]).trim() : (a[k] || ''), own: t ? 1 : 0 }; });
-    o.live = live; o.cs = live ? X.wb.cs : null;
+    o.live = live; o.cs = live ? X.wb.cs : null; o.frz = 0;
+    const fz = row.raw.wbcs;                                         // full W&B result stored with a saved card: used while the typed figures still equal it
+    if (fz && fz.to && ['tw', 'mac', 'cg'].every(k => o[k].own)) { const f2 = x => (fin(x) ? (+x).toFixed(2) : ''); if (f2(fz.to.w) === o.tw.v && f2(fz.to.pct) === o.mac.v && f2(fz.to.arm) === o.cg.v) { o.cs = fz; o.frz = 1; } }
     return o;
   }
   /* the loading cases for the C.G. chart: the live W&B result, or one take-off point from typed figures */
   function cgCases(pf) {
-    if (pf.cs && !['tw', 'mac', 'cg'].some(k => pf[k].own)) return pf.cs;
+    if (pf.cs && (pf.frz || !['tw', 'mac', 'cg'].some(k => pf[k].own))) return pf.cs;
     const w = num(pf.tw.v) , pc = num(pf.mac.v), no = { w: 0, pct: NaN, arm: NaN, chk: { ok: true } };
     return { zfw: no, ramp: no, ldg: no, to: { w, pct: pc, arm: num(pf.cg.v), chk: { ok: true } }, path: [] };
   }
@@ -35364,7 +35366,8 @@ const MC = (function () {
   }
   function points() {
     const s = st(), m = s.mm, X = ctx(), K = knownAll(); let pts = [];
-    if (m.src === 'auto' && X.nav) pts = X.nav.wps.map(w => { const k = pointKind(w.name); return { name: String(w.name || ''), lat: +w.lat, lon: +w.lon, c: k && k.k === 'apt' ? k.c : '', kind: k ? k.k : '', sh: !!w.sh }; });
+    const wpsSrc = m.src === 'auto' ? (m.frz && m.frz.length ? m.frz : X.nav ? X.nav.wps : null) : null;
+    if (wpsSrc) pts = wpsSrc.map(w => { const k = pointKind(w.name); return { name: String(w.name || ''), lat: +w.lat, lon: +w.lon, c: k && k.k === 'apt' ? k.c : '', kind: k ? k.k : '', sh: !!w.sh }; });
     else pts = m.pts.map(p => { let lat = parseLL(p.lat), lon = parseLL(p.lon); const c = String(p.c || '').toUpperCase().trim(); if ((!fin(lat) || !fin(lon)) && c && K[c]) { lat = K[c][0]; lon = K[c][1]; } return { name: String(p.name || c), lat, lon, c, own: 1 }; });
     pts.forEach(p => {
       p.ok = fin(p.lat) && fin(p.lon);
@@ -35600,10 +35603,36 @@ const MC = (function () {
 (function () {
   'use strict';
   const { st, save, T, esc, fin, num, AP, resolve, DIR } = MC;
-  let root = null, built = false, edHost = null, pvHost = null, pvInfo = null, pvTimer = 0, sheetView = false, ro = null;
+  let savesHost = null, root = null, built = false, edHost = null, pvHost = null, pvInfo = null, pvTimer = 0, sheetView = false, ro = null;
   const phs = [];                                                // inputs whose placeholder shows the auto value
   const CODES = Object.keys(AP);
   const reg = (el, fn) => { phs.push({ el, fn }); return el; };
+
+  /* ---------------- saved cards: several, named; a saved card is a frozen copy (everything the card pulled live is written in as typed values) ---------------- */
+  const SK = 'au23a.mcard.saved.v1', SMAX = 30;                  // same store format as the saved Navigation plans {plans:[{id,name,t,j}], del:{id:time}}, merged the same way across devices
+  const sLoad = () => { try { const j = JSON.parse(localStorage.getItem(SK)); if (j && Array.isArray(j.plans)) return { v: 1, plans: j.plans.filter(p => p && p.id && p.j), del: j.del && typeof j.del === 'object' ? j.del : {} }; } catch (e) { /* ignore */ } return { v: 1, plans: [], del: {} }; };
+  const sPut = d => { try { localStorage.setItem(SK, JSON.stringify(d)); return true; } catch (e) { return false; } };
+  const sNext = d => { const used = new Set(d.plans.map(p => String(p.name).trim().toUpperCase())); let n = 1; while (used.has('CARD ' + n)) n++; return 'CARD ' + n; };
+  function freezeS() {
+    const R = resolve(), X = R.X, o = JSON.parse(JSON.stringify(st())), blank = v => v == null || String(v).trim() === '';
+    o.f = o.f || {};
+    ['callsign', 'area', 'iff', 'manual', 'metar', 'airwork', 'mission', 'fuel', 'bingo', 'joker'].forEach(k => { const q = R[k]; if (q && !q.own && q.v) o.f[k] = q.v; });
+    if (blank(o.tt) && R.takeoff && R.takeoff.v) { o.tt = R.takeoff.v; o.tk = 'takeoff'; }
+    if (blank(o.lg) && R.log && R.log.v) o.lg = R.log.v;
+    if (blank(o.lg) && blank(o.f.clanding) && R.landing && R.landing.v) o.f.clanding = R.landing.v;
+    if (!(o.apt && o.apt.length)) { const c = MC.navApts(X); if (c.length) o.apt = c; }
+    if (R.profSrc !== 'own' && R.prof && R.prof.length) o.prof = R.prof.map(q => ({ n: q.n, t: q.t, a: q.a }));
+    if (!o.ac || !o.ac.length) o.ac = [{}];
+    R.rows.forEach((r, i) => { const a = o.ac[i] = o.ac[i] || {}; ['no', 'pilot', 'copilot', 'area'].forEach(k => { if (blank(a[k]) && r[k]) a[k] = r[k]; }); });
+    R.perf.forEach((pf, i) => {
+      if (!pf.live || !o.ac[i]) return; const a = o.ac[i]; a.wb = a.wb || {};
+      ['tw', 'mac', 'cg', 'vs', 'vr', 'tod', 'ldd'].forEach(k => { if (blank(a.wb[k]) && pf[k].v !== '') a.wb[k] = pf[k].v; });
+      try { a.wbcs = JSON.parse(JSON.stringify(pf.cs)); } catch (e) { /* ignore */ }
+    });
+    o.mm = o.mm || {};
+    if (o.mm.src === 'auto' && X.nav && X.nav.wps && X.nav.wps.length && !(o.mm.frz && o.mm.frz.length)) o.mm.frz = X.nav.wps.map(w => ({ name: String(w.name || ''), lat: +w.lat, lon: +w.lon, sh: !!w.sh }));
+    return o;
+  }
 
   /* ---------------- editor helpers ---------------- */
   const noKeys = el => { el.addEventListener('keydown', e => e.stopPropagation()); return el; };
@@ -35825,7 +35854,7 @@ const MC = (function () {
     const dl = h('datalist', { id: 'mcd-apts' }, CODES.map(c => h('option', { value: c }, AP[c].n)));
     const src = h('div', { class: 'mcd-row' }, [['auto', 'ดึงจุดจาก Navigation'], ['own', 'กรอกเอง']].map(q => h('label', { class: 'mcd-ck' }, h('input', { type: 'radio', name: 'mmsrc', checked: m.src === q[0] ? true : null, onchange: () => { m.src = q[0]; save(); rebuild(); } }), ' ' + q[1])));
     let list;
-    if (m.src === 'auto') list = [note(X.nav ? 'จุดเส้นทางจาก Navigation: ' + X.nav.wps.map(w => w.name).join(' → ') + ' · ชื่อจุดที่มีรหัส ICAO (เช่น VTBP) หรืออยู่ใกล้สนามที่รู้พิกัด (≤1.6 NM) จะได้กล่องข้อมูลสนามอัตโนมัติ' : 'ยังไม่มีเส้นทางในแท็บ Navigation — ใช้ “กรอกเอง” หรือไปวางจุดในแท็บ Navigation ก่อน'), btn('คัดลอกจุดเหล่านี้ไปแก้เอง', () => { m.pts = pts.map(q => ({ c: q.c || '', name: q.name, lat: String(q.lat), lon: String(q.lon) })); m.src = 'own'; save(); rebuild(); }, '', 'เปลี่ยนเป็นโหมดกรอกเอง โดยเริ่มจากจุดของ Navigation')];
+    if (m.src === 'auto') list = [m.frz && m.frz.length ? btn('↺ ใช้จุดสดจาก Navigation แทนจุดที่ล็อกไว้', () => { delete m.frz; save(); rebuild(); }, '', 'จุดเส้นทางนี้ถูกล็อกไว้ตอนบันทึกการ์ด') : null, note(m.frz && m.frz.length || X.nav ? (m.frz && m.frz.length ? 'จุดเส้นทางที่ล็อกไว้ตอนบันทึกการ์ด: ' : 'จุดเส้นทางจาก Navigation: ') + (m.frz && m.frz.length ? m.frz : X.nav.wps).map(w => w.name).join(' → ') + ' · ชื่อจุดที่มีรหัส ICAO (เช่น VTBP) หรืออยู่ใกล้สนามที่รู้พิกัด (≤1.6 NM) จะได้กล่องข้อมูลสนามอัตโนมัติ' : 'ยังไม่มีเส้นทางในแท็บ Navigation — ใช้ “กรอกเอง” หรือไปวางจุดในแท็บ Navigation ก่อน'), btn('คัดลอกจุดเหล่านี้ไปแก้เอง', () => { m.pts = pts.map(q => ({ c: q.c || '', name: q.name, lat: String(q.lat), lon: String(q.lon) })); m.src = 'own'; save(); rebuild(); }, '', 'เปลี่ยนเป็นโหมดกรอกเอง โดยเริ่มจากจุดของ Navigation')];
     else {
       const K = MC.mm.knownAll(), add = noKeys(h('input', { class: 'mcd-in', list: 'mcd-apts', placeholder: 'เพิ่มสนาม: พิมพ์รหัส (VTBK) แล้ว Enter', 'aria-label': 'เพิ่มสนามเป็นจุดเส้นทาง' }));
       add.onkeydown = ev => { ev.stopPropagation(); if (ev.key === 'Enter') { const c = add.value.toUpperCase().trim(); if (/^[A-Z]{4}$/.test(c)) { const k = K[c]; m.pts.push({ c, name: c, lat: k ? String(k[0]) : '', lon: k ? String(k[1]) : '' }); save(); rebuild(); } } };
@@ -35876,13 +35905,43 @@ const MC = (function () {
     if (s.tab === 'card') edCard(edHost); else edMm(edHost);
     drawPreview();
   }
+  function drawSaves() {
+    if (!savesHost) return;
+    const d = sLoad(), nm = noKeys(h('input', { type: 'text', class: 'mcd-in', maxlength: 40, placeholder: 'ชื่อการ์ด เช่น ภารกิจ 12 ม.ค. (เว้นว่าง = ตั้งชื่อให้)', 'aria-label': 'ชื่อการ์ดที่จะบันทึก', style: 'max-width:340px' }));
+    const say = (m, bad) => { try { toast(m, bad ? 'err' : undefined); } catch (e) { /* ignore */ } };
+    const doSave = () => {
+      const dd = sLoad(), name = (nm.value || '').trim().slice(0, 40) || sNext(dd), ex = dd.plans.find(q => String(q.name).trim().toUpperCase() === name.toUpperCase());
+      if (ex && !confirm('มีการ์ดชื่อ "' + name + '" อยู่แล้ว — เขียนทับ?')) return;
+      if (!ex && dd.plans.length >= SMAX) { say('เก็บได้สูงสุด ' + SMAX + ' ใบ — ลบใบเก่าก่อน', true); return; }
+      const j = freezeS();
+      if (ex) { ex.j = j; ex.t = Date.now(); delete dd.del[ex.id]; } else dd.plans.unshift({ id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, t: Date.now(), j });
+      if (!sPut(dd)) { say('บันทึกไม่ได้ — พื้นที่เก็บข้อมูลของเบราว์เซอร์เต็ม (รูปในการ์ดใหญ่) ลองลบการ์ดเก่าหรือเอารูปออก', true); return; }
+      say('บันทึกการ์ด “' + name + '” แล้ว (รวมค่า W&B, น้ำมัน, เวลา และจุดบน Minimap ที่ดึงมา ณ ตอนนี้)'); drawSaves();
+    };
+    const doLoad = q => {
+      if (!confirm('โหลดการ์ด “' + q.name + '”?\nการ์ดที่กำลังแก้อยู่จะถูกแทนที่ — ถ้ายังไม่ได้บันทึก ให้กดยกเลิกแล้วบันทึกก่อน')) return;
+      try { localStorage.setItem('au23a.mcard.v1', JSON.stringify(q.j)); MC.load(); save(); } catch (e) { say('โหลดไม่ได้: ' + e.message, true); return; }
+      rebuild(); say('โหลดการ์ด “' + q.name + '” แล้ว');
+    };
+    const when = t => { const z = new Date(t || 0), p = n => String(n).padStart(2, '0'); return z.getFullYear() + '-' + p(z.getMonth() + 1) + '-' + p(z.getDate()) + ' ' + p(z.getHours()) + ':' + p(z.getMinutes()); };
+    const rows = d.plans.map(q => {
+      const del = btn('ลบ', () => { if (del.dataset.arm !== '1') { del.dataset.arm = '1'; del.textContent = 'แน่ใจนะ?'; setTimeout(() => { del.dataset.arm = ''; del.textContent = 'ลบ'; }, 4000); return; } const dd = sLoad(); dd.plans = dd.plans.filter(x => x.id !== q.id); dd.del[q.id] = Date.now(); sPut(dd); drawSaves(); }, 'ghost');
+      const f = (q.j && q.j.f) || {}, bits = [f.callsign, f.area, q.j && q.j.tt ? 'T/O ' + q.j.tt : ''].filter(Boolean).join(' · ');
+      return h('div', { class: 'mcd-row', style: 'padding:4px 0;border-bottom:1px solid var(--line,#27394b)' }, h('b', null, q.name), h('span', { class: 'mcd-note', style: 'margin:0' }, when(q.t) + (bits ? ' · ' + bits : '')), btn('โหลด', () => doLoad(q), 'pri'), del);
+    });
+    savesHost.replaceChildren(h('details', { class: 'mcd-sec' }, h('summary', null, 'การ์ดที่บันทึกไว้ (' + d.plans.length + ')'), h('div', { class: 'mcd-sb' },
+      h('p', { class: 'mcd-note' }, 'บันทึกการ์ดตอนนี้เป็นใบตั้งชื่อ (เก็บได้ ' + SMAX + ' ใบ) แล้วเรียกกลับมาแก้หรือพิมพ์ทีหลังได้ ตอนบันทึก ค่าที่ดึงสดจาก Navigation / W&B / Briefing (น้ำหนัก, %MAC, C.G., ความเร็ว, ระยะ T/O–L/D, น้ำมัน, เวลา, สนาม, จุดบน Minimap) จะถูกล็อกเป็นค่า ณ ตอนนั้น — โหลดใบเก่ามาจะได้ค่าเดิม ไม่เปลี่ยนตามแท็บอื่น · ถ้าล็อกอินด้วย callsign จะซิงก์ข้ามเครื่องด้วย'),
+      h('div', { class: 'mcd-row' }, nm, btn('💾 บันทึกการ์ดนี้', doSave, 'pri')),
+      rows.length ? h('div', null, rows) : h('p', { class: 'mcd-note' }, 'ยังไม่มีการ์ดที่บันทึกไว้')), ));
+  }
   function build() {
     root = document.getElementById('mcd'); if (!root) return; const s = st();
     const top = h('div', { class: 'mcd-top' }, h('div', { class: 'mcd-ti' }, h('b', null, 'MISSION CARD · MINIMAP'), h('span', null, 'บัตรภารกิจและแผนที่ย่อ สำหรับพิมพ์ A4 (ซ้าย–ขวา ครึ่งแผ่น) — ดึงจากแผนภารกิจหรือกรอกเอง')),
       h('div', { class: 'mcd-tabs' }, [['card', 'Mission Card'], ['mm', 'Minimap']].map(q => h('button', { type: 'button', class: 'btn', 'data-t': q[0], onclick: () => { st().tab = q[0]; save(); rebuild(); } }, q[1]))),
       h('div', { class: 'mcd-act' }, btn('🖨 พิมพ์ Mission Card (A4 แนวนอน)', () => printKind('card'), 'pri'), btn('🖨 พิมพ์ Minimap (A4 แนวนอน)', () => printKind('mm'), 'pri'), btn('↻ อ่านข้อมูลใหม่', () => rebuild(), '', 'อ่านค่าจาก Navigation / W&B / Briefing อีกครั้ง'), btn('ล้างทั้งหมด', () => { if (confirm('ล้างข้อมูล Mission Card และ Minimap ทั้งหมด?')) { MC.setS(MC.dflt()); save(); rebuild(); } }, 'ghost')));
     edHost = h('div', { class: 'mcd-ed' }); pvHost = h('div', { class: 'mcd-pv' });
-    root.replaceChildren(top, h('div', { class: 'mcd-body' }, edHost, pvHost));
+    savesHost = h('div', { class: 'mcd-saves' }); drawSaves();
+    root.replaceChildren(top, savesHost, h('div', { class: 'mcd-body' }, edHost, pvHost));
     if (window.ResizeObserver) { ro = new ResizeObserver(() => fitPreview()); ro.observe(pvHost); }
     window.addEventListener('resize', fitPreview);
   }
