@@ -3523,6 +3523,9 @@ const CREW = (function () {
   /* ---------- per-callsign storage: keys are rewritten to  p:<CALLSIGN>|<key>  (except the device-wide ones) ---------- */
   let cur = null;
   if (mode !== 'off' && LS) { const c = rawGet('au23a.profile.cur'); if (c && CS_RE.test(c)) cur = c; }
+  /* Guest = trying the app without registering: data stays on this device under its own profile, nothing is synced, no weight is shared and the crew roster is not loaded. GUEST is reserved (cannot be registered). */
+  const GUEST_CS = 'GUEST'; let guestMem = false;
+  const isGuest = () => cur === GUEST_CS && (guestMem || rawGet('au23a.profile.guest') === '1');
   const keyOf = k => (cur && !SHARED.test(k) ? 'p:' + cur + '|' + k : k);
   function patch() {
     if (!SP || !LS || SP.__crewPatched) return;
@@ -3574,11 +3577,11 @@ const CREW = (function () {
   const meKey = () => 'au23a.crew.me.' + cur;
   const cloud = () => jget('au23a.crew.cache', { t: 0, items: {} });
   const local = () => jget('au23a.crew.local', {});
-  const me = () => { if (!cur) return null; const m = jget(meKey(), null); if (m) return m; const c = (cloud().items || {})[cur]; return c ? { w: c.w, t: c.t, sync: c.t } : null; };
+  const me = () => { if (!cur) return null; const m = jget(meKey(), null); if (m) return m; const c = isGuest() ? null : (cloud().items || {})[cur]; return c ? { w: c.w, t: c.t, sync: c.t } : null; };
   function entries() {
     const m = new Map(), put = (cs, w, t, src, nm) => { const o = m.get(cs); if (!o || (t || 0) >= (o.t || 0)) m.set(cs, { cs, w, t: t || 0, src, nm: nm || (o && o.nm) || '' }); };
-    const pp = cloud().ppl || {}; Object.keys(pp).forEach(cs => put(cs, pp[cs].w, pp[cs].t, 'admin', pp[cs].nm));      // people entered by an administrator (people/{CS}) — a callsign that registered itself overrides them
-    const c = cloud().items || {}; Object.keys(c).forEach(cs => m.set(cs, { cs, w: c[cs].w, t: c[cs].t || 0, src: 'cloud', nm: (m.get(cs) || {}).nm || '' }));
+    const pp = isGuest() ? {} : (cloud().ppl || {}); Object.keys(pp).forEach(cs => put(cs, pp[cs].w, pp[cs].t, 'admin', pp[cs].nm));      // people entered by an administrator (people/{CS}) — a callsign that registered itself overrides them
+    const c = isGuest() ? {} : (cloud().items || {}); Object.keys(c).forEach(cs => m.set(cs, { cs, w: c[cs].w, t: c[cs].t || 0, src: 'cloud', nm: (m.get(cs) || {}).nm || '' }));
     const l = local(); Object.keys(l).forEach(cs => put(cs, l[cs].w, l[cs].t, 'local'));
     const mine = me(); if (mine && mine.w > 0) put(cur, mine.w, mine.t, mine.sync ? 'me' : 'me-local');
     return [...m.values()].sort((a, b) => (a.cs === cur ? -1 : b.cs === cur ? 1 : a.cs < b.cs ? -1 : 1));
@@ -3646,6 +3649,7 @@ const CREW = (function () {
   let busy = null, lastTry = 0;
   async function refresh(force) {
     if (!cfg()) { status.state = 'off'; notify(); return false; }
+    if (isGuest()) { status.state = 'off'; status.msg = 'Guest — the crew roster is not loaded.'; notify(); return false; }
     if (busy) return busy;
     if (!force && Date.now() - lastTry < 15000) return false;
     lastTry = Date.now(); status.state = 'busy'; notify();
@@ -3688,7 +3692,7 @@ const CREW = (function () {
   /* ---------- sign-in / register / sign-out ---------- */
   const PIN_RE = /^\d{4,8}$/, pinKey = c => 'au23a.crew.pin.' + c;
   function signIn(raw) {
-    const cs = norm(raw); if (!CS_RE.test(cs)) return false;
+    const cs = norm(raw); if (!CS_RE.test(cs) || cs === GUEST_CS) return false;
     const list = jget('au23a.profile.list', []);
     if (!list.length && LS) {                       // first callsign on this device: adopt what the app already saved here (nothing is lost)
       const ks = []; try { for (let i = 0; i < LS.length; i++) ks.push(LS.key(i)); } catch (e) { /* ignore */ }
@@ -3696,10 +3700,11 @@ const CREW = (function () {
     }
     if (list.indexOf(cs) < 0) list.unshift(cs);
     rawSet('au23a.profile.list', JSON.stringify(list.slice(0, 12)));
+    rawDel('au23a.profile.guest'); guestMem = false;
     if (!rawSet('au23a.profile.cur', cs)) return 'nostore';
     return true;
   }
-  const signOut = () => { rawDel('au23a.profile.cur'); location.reload(); };
+  const signOut = () => { rawDel('au23a.profile.cur'); rawDel('au23a.profile.guest'); location.reload(); };
   async function doLogin(cs, pin) {
     const hash = await pinHash(cs, pin);
     try { await fbLogin(cs, hash); rawSet(pinKey(cs), hash); await storeKey(cs, pin); return { ok: true }; } catch (e) {
@@ -3735,11 +3740,11 @@ const CREW = (function () {
     const tg = el('button', { class: 'crew-link', type: 'button' });
     const kgv = () => parseFloat(String(wIn.value).replace(',', '.'));
     const upd = () => {
-      const c = norm(inp.value), okC = CS_RE.test(c), okP = !online || PIN_RE.test(pinIn.value.trim()), okW = !reg || validKg(kgv());
+      const c = norm(inp.value), okC = CS_RE.test(c) && c !== GUEST_CS, okP = !online || PIN_RE.test(pinIn.value.trim()), okW = !reg || validKg(kgv());
       pinIn.hidden = !online; wRow.hidden = !reg; pinIn.type = reg ? 'text' : 'password';
       go.disabled = busyG || !(okC && okP && okW);
       go.textContent = reg ? 'Register · ลงทะเบียน' : 'Enter · เข้าใช้งาน'; tg.textContent = reg ? 'Already registered? Sign in · มีบัญชีแล้ว' : 'New callsign? Register · ลงทะเบียนใหม่'; tg.hidden = !online;
-      hint.textContent = !inp.value.trim() ? '2–16 letters or digits (A–Z, 0–9, - _). Thai-language callsigns: use the Latin spelling.' : okC ? 'Callsign: ' + c : 'Too short or invalid characters.';
+      hint.textContent = !inp.value.trim() ? '2–16 letters or digits (A–Z, 0–9, - _). Thai-language callsigns: use the Latin spelling.' : okC ? 'Callsign: ' + c : c === GUEST_CS ? 'GUEST is reserved — press the Guest button to try the app without registering.' : 'Too short or invalid characters.';
       hint.classList.toggle('bad', !!inp.value.trim() && !okC);
     };
     const enter = async c => { const r = signIn(c); if (r === true) { if (online && rawGet(KEYK(norm(c)))) { cur = norm(c); busyG = true; msg.className = 'crew-msg'; msg.textContent = 'Loading your saved data… · กำลังโหลดข้อมูลของคุณ'; upd(); try { await Promise.race([sync(), new Promise(r2 => setTimeout(r2, 25000))]); } catch (e) { /* go on */ } } location.reload(); } else if (r === 'nostore') { cur = norm(c); patch(); box.remove(); toast('This browser does not allow saving data — working without a saved profile.', true); mount(); } };
@@ -3757,6 +3762,12 @@ const CREW = (function () {
     tg.onclick = () => { reg = !reg; msg.textContent = ''; upd(); };
     [inp, pinIn, wIn].forEach(i => { i.addEventListener('input', upd); stop(i); });
     const pick = c => { inp.value = c; upd(); if (online) { try { pinIn.focus(); } catch (e) { /* ignore */ } } else enter(c); };
+    const gst = el('button', { class: 'btn', type: 'button', title: 'Try the app without registering · ลองใช้โดยไม่ต้องลงทะเบียน' }, 'Guest · ลองใช้ (ไม่ต้องลงทะเบียน)');
+    gst.onclick = () => {
+      guestMem = true; const okG = rawSet('au23a.profile.guest', '1') && rawSet('au23a.profile.cur', GUEST_CS);
+      if (okG) { location.reload(); return; }
+      cur = GUEST_CS; patch(); box.remove(); toast('This browser does not allow saving data — Guest works without a saved profile.', true); mount();
+    };
     const box = el('div', { id: 'crew-gate', class: 'crew-gate', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Callsign' },
       el('div', { class: 'crew-card' },
         el('h2', null, 'AU-23A · Flight Mission Planner'),
@@ -3765,6 +3776,7 @@ const CREW = (function () {
         inp, hint, pinIn, wRow, msg,
         list.length ? el('div', { class: 'crew-chips' }, el('span', null, 'On this device: '), list.map(c => el('button', { class: 'crew-chip', type: 'button', onclick: () => pick(c) }, c))) : null,
         el('div', { class: 'crew-row' }, go, tg),
+        el('div', { class: 'crew-row', style: 'margin-top:8px' }, gst, el('span', { class: 'crew-fine', style: 'margin:0' }, 'Just looking? Guest data stays on this device only · ดูเฉย ๆ ข้อมูลเก็บในเครื่องนี้เท่านั้น ไม่ซิงก์ ไม่แสดงน้ำหนัก')),
         el('p', { class: 'crew-fine' }, online ? 'Your weight is shown to the crew. Your saved data (courseware progress, missions, W&B…) is stored on the server encrypted with a key made from your PIN, so it follows you to other devices. The PIN is never sent (only a hash of it). Forgot the PIN? Ask the administrator to delete your pin record. Training aid — not an official document.' : 'Only callsign and weight are ever shared; everything else stays in this browser. Training aid — not an official document.')));
     document.body.append(box); upd(); setTimeout(() => { try { inp.focus(); } catch (e) { /* ignore */ } }, 50);
   }
@@ -4018,7 +4030,7 @@ const CREW = (function () {
     ready(); sync(); notify(); return { ok: true, msg: 'Sync is on.' };
   }
   function askBar() {
-    if (document.getElementById('crew-ask') || !cfg() || !cur || ready() || !subtle()) return;
+    if (document.getElementById('crew-ask') || !cfg() || !cur || isGuest() || ready() || !subtle()) return;
     let dis = false; try { dis = sessionStorage.getItem('au23a.sync.ask') === '1'; } catch (e) { /* ignore */ }
     if (dis) return;
     const pin = el('input', { class: 'crew-in sm', type: 'password', inputmode: 'numeric', maxlength: '8', autocomplete: 'off', placeholder: 'PIN', 'aria-label': 'PIN' }), msg = el('span', { class: 'crew-msg' });
@@ -4113,7 +4125,7 @@ const CREW = (function () {
   let chip = null, dlg = null;
   const syncWarn = () => !!(cur && mode !== 'off' && cfg() && (!SY.on || SY.state === 'err'));
   const roleTag = () => { const r = cfg() && cur ? fl.role() : null; return r === 'admin' ? ' · ADMIN' : r === 'tester' ? ' · TEST PILOT' : ''; };
-  const chipText = () => { const m = me(); return cur ? cur + (m && m.w > 0 ? ' · ' + kgTxt(m.w) : ' · set weight') + roleTag() + (syncWarn() ? ' ⚠' : '') : 'Guest'; };
+  const chipText = () => { const m = me(); return isGuest() ? 'Guest · ลองใช้' : cur ? cur + (m && m.w > 0 ? ' · ' + kgTxt(m.w) : ' · set weight') + roleTag() + (syncWarn() ? ' ⚠' : '') : 'Guest'; };
   const chipTitle = () => 'Profile · callsign and crew weights' + (syncWarn() ? ' — SYNC OFF: ' + SY.msg + ' (open for details)' : '');
   function mount() {
     if (chip && document.body.contains(chip)) return;
@@ -4135,8 +4147,26 @@ const CREW = (function () {
         el('td', { class: 'tg' }, tag, r.src === 'local' && r.cs !== cur ? el('button', { class: 'crew-x', type: 'button', title: 'Remove from this device', 'aria-label': 'Remove ' + r.cs, onclick: () => delLocal(r.cs) }, '×') : null)));
     });
   }
+  function guestPanel() {
+    if (dlg) dlg.remove();
+    const clr = el('button', { class: 'btn sm', type: 'button' }, 'Clear guest data · ล้างข้อมูล Guest');
+    clr.onclick = () => {
+      if (clr.dataset.arm !== '1') { clr.dataset.arm = '1'; clr.textContent = 'Sure? · แน่ใจนะ'; setTimeout(() => { clr.dataset.arm = ''; clr.textContent = 'Clear guest data · ล้างข้อมูล Guest'; }, 4000); return; }
+      try { const ks = []; for (let i = 0; i < LS.length; i++) { const k = LS.key(i); if (k && k.indexOf('p:' + GUEST_CS + '|') === 0) ks.push(k); } ks.forEach(k => rawDel(k)); } catch (e) { /* ignore */ }
+      signOut();
+    };
+    const d = dlg = el('dialog', { class: 'crew-dlg', 'aria-label': 'Guest' },
+      el('div', { class: 'dh' }, el('h2', null, 'Guest · ลองใช้'), el('button', { class: 'btn sm', type: 'button', onclick: () => d.close() }, 'Close')),
+      el('div', { class: 'crew-body' },
+        el('p', { class: 'crew-fine' }, 'You are trying the app as a guest. What you enter is kept on this device only (in this browser) — it is not synced to other devices, your weight is not shared and the crew roster is not loaded. Register or sign in to keep your data under your callsign.'),
+        el('p', { class: 'crew-fine' }, 'โหมดลองใช้: ข้อมูลเก็บในเบราว์เซอร์เครื่องนี้เท่านั้น ไม่ซิงก์ข้ามเครื่อง ไม่แสดงน้ำหนักให้ใคร และไม่โหลดรายชื่อลูกเรือ ถ้าต้องการเก็บข้อมูลไว้กับ callsign ให้ลงทะเบียนหรือเข้าสู่ระบบ'),
+        el('div', { class: 'crew-row end' }, clr, el('button', { class: 'btn sm pri', type: 'button', onclick: signOut }, 'Sign in / Register · เข้าสู่ระบบ / ลงทะเบียน'))));
+    d.addEventListener('close', () => { d.remove(); if (dlg === d) dlg = null; });
+    document.body.append(d); d.showModal();
+  }
   function openPanel() {
     if (!cur) { toast('Guest mode — no callsign.', true); return; }
+    if (isGuest()) { guestPanel(); return; }
     if (dlg) dlg.remove();
     const mine = me();
     const w = el('input', { class: 'crew-in sm', type: 'text', inputmode: 'decimal', autocomplete: 'off', value: mine && mine.w ? String(mine.w) : '', 'aria-label': 'My weight kg' });
